@@ -5,6 +5,90 @@ Hver feature måles mot: *gjør den brukerens FPL-rang bedre, eller gjør den ik
 
 ---
 
+## Best-in-class-veikart — gjenstående (per 2026-12-06)
+
+Kilde: [`docs/vurdering-2026-12.md`](docs/vurdering-2026-12.md). Regler og Definition of Done: [`AGENTS.md`](AGENTS.md).
+Prioritet: **P0** = blokkerer deploy/drift · **P1** = neste leveranse · **P2** = viktig løft · **P3** = fundament/nice-to-have.
+Rolle = under-agent i `.claude/agents/`.
+
+### Levert på branch `arena/3ce2f927-fpl-optimizer` (ikke merget til master ennå)
+
+- [x] **K1–K4** xPts-motor (`xpts.py`), kaptein/optimizer/transfers/multi-GW på xPts, per-90-composite kun til visning, doble chips + DEFCON — `15c1f5f`
+- [x] Backtester 2024-25/2025-26/2026-27 + `docs/model.md` — `15c1f5f`
+- [x] Agent-oppsett: `AGENTS.md`, ny `CLAUDE.md`, roller i `.claude/agents/`, PR-mal, CI (ruff · template-sjekk · pytest · gunicorn) — `a605ac7`
+- [x] **K5** `esc()` på navn/lag/nyheter (48 steder) · **K6** `require_admin` (fail closed), eier-token per lag-ID, rate limit — `a605ac7`
+- [x] **K7** `db.py` (Postgres via `DATABASE_URL`, ellers SQLite) for prefs/watchlist/push — `a605ac7`
+- [x] **K8** service worker network-first for HTML · **K9** ny bunnmeny + Utforsk-ark, hash-ruting, fokusfeller — `a605ac7`
+- [x] **K10** pinnede avhengigheter, `gunicorn.conf.py` (gthread), gzip, CSP/sikkerhetshoder, PNG-ikoner, `lang="nb"`, `--warn-tint`, dobbel skip-link — `a605ac7`
+- [x] Chip-MC ex ante (rettet oppblåste gevinster), «Vent»-råd, chip-kort i UI rettet · planner ~4× raskere + hold-plan-feil rettet — `4b2aede`
+
+### P0 · Før/ved deploy (manuelt — Robert)
+
+- [ ] **Merge branchen til master** etter review (åpne PR, sjekk at CI er grønn).
+- [ ] **`CRON_TOKEN`**: Render genererer verdien (`generateValue` i `render.yaml`). Kopier den til GitHub-secret `CRON_TOKEN` — ellers får `predictions-snapshot.yml` 401.
+- [ ] **`DATABASE_URL`**: opprett gratis Postgres (Neon/Supabase/Render) og sett i Render. Uten den forsvinner innstillinger/push ved hver redeploy.
+- [ ] Sjekk at Render bruker ny startkommando (`gunicorn -c gunicorn.conf.py …`) og healthcheck `/health`.
+- [ ] Røyktest i prod: `/#/kaptein`, Utforsk-arket, lagre innstillinger (skal gi `X-Owner-Token`), `curl -X POST …/api/cache/invalidate` uten token → 401/503.
+- [ ] Eksisterende brukere: første lagring etter deploy «claimer» lag-ID-et for enheten. Ved behov for reset: slett rad i `team_owners` (eller send `X-Cron-Token`).
+
+### P1 · Neste leveranse (pågår)
+
+- [ ] **Plan-flate: vis bytte-alternativer** fra `/api/optimize` — `free_transfers`, `plans` (0–N bytter med brutto/netto gevinst, hit, rull-verdi) og `best_plan` som «Anbefalt». Kort per alternativ med ut → inn og xPts-gevinst. *(frontend)*
+- [ ] **Multi-GW-tabell: vis alle bytter per GW** (i dag bare `transfer_out/in` = første bytte), kaptein per GW og bank. *(frontend)*
+- [ ] **«Hvorfor»-forklaring av xPts** på spillerkort/-modal: stablet bar fra `xpts_breakdown` (spilletid, mål, assist, CS, DEFCON, bonus, kort) + kampene i `xpts_fixtures`. *(frontend)*
+- [ ] Erstatt «Score/composite»-kolonner i topplister og tabeller med xPts (composite kun i forklaring). *(frontend)*
+- [ ] Playwright-/puppeteer-røyktest i CI for de fem flatene mot mock-data (fanger runtime-JS-feil som `node --check` ikke ser). *(platform)*
+
+### P2 · Visuelt løft og IA (Fase 2)
+
+- [ ] **Gameweek-cockpit på Hjem**: deadline-nedtelling, rang, tre beslutningskort (kaptein · bytte · benk/chip) med xPts, p10–p90 og én «fordi …»-setning, knapper «Godta plan» / «Juster». *(frontend)*
+- [ ] **Pitch som helt**: fullbredde på mobil, xPts-chip og 3 FDR-prikker per spiller; live-poeng under GW. *(frontend)*
+- [ ] **Design-token-codemod**: ~686 rå `font-size` → `--fs-*`, ~384 hex → tokens, ~959 inline-stiler → klasser. Skript + visuell diff. *(frontend)*
+- [ ] **Komponentbibliotek i CSS**: `card`, `stat`, `pill`, `player-chip`, `fixture-chip`, `delta`, `sheet`, `skeleton`. *(frontend)*
+- [ ] **Ett ikonsett** (Lucide-stil SVG) i stedet for ~100 emoji-entiteter (vises som tomme bokser uten emoji-font). *(frontend)*
+- [ ] **SVG-hjelpere** `sparkline`, `bar`, `band`, `fdrStrip`; fargeblind-vennlig FDR-skala. *(frontend)*
+- [ ] **Bunnark i stedet for modaler** på mobil; sticky «Bekreft bytte». Krymp toppstripen til navn · rang · deadline. *(frontend)*
+- [ ] **Full i18n via ordbok** — fjern inline `isNo ? … : …` (hundrevis), alle strenger i `I18N.no/en`. *(frontend)*
+- [ ] **Rydd skjulte/legacy features**: bestem skjebne for Bet Builder, Match Centre, Prediction Tracker, Draft (innlem i Utforsk eller slett). *(frontend + Robert)*
+- [ ] Gjenstående `innerHTML` uten escaping (318 steder totalt): innfør tagged template `html\`` som escaper som standard og migrer. *(frontend)*
+- [ ] A11y-runde: kontrast ≥ 4,5:1 i begge temaer, touch-mål ≥ 44 px, `prefers-reduced-motion`, `<div onclick>` → `<button>` (268 stk.). Mål Lighthouse a11y > 95. *(frontend)*
+
+### P2 · Funksjoner som flytter rang (Fase 3)
+
+- [ ] **Push-varsler i drift**: VAPID-nøkler (se A/AA), cron for deadline (fre), skade (hver time), pris (natt) — ny `push-notifications.yml` med `CRON_TOKEN`. Krever `DATABASE_URL`. *(platform)*
+- [ ] **«Godta plan»-flyt**: lagre valgt plan per GW (db.py), sammenlign etter GW, vis i Arkiv («fulgte rådet: +6 pts»). *(frontend + platform)*
+- [ ] **Live-GW-modus**: Hjem bytter automatisk under GW — live-poeng, projisert bonus (`live_bonus.py`), autobytter, live-rang i minilige; polling 60 s. *(frontend)*
+- [ ] **EO-bevisst kaptein**: «trygg» vs «differensial» basert på EO i brukerens minilige (`league_intel.py`). *(model + frontend)*
+- [ ] **Prisendringsprognose** for lag + watchlist («stiger trolig i natt»). *(model)*
+- [ ] **Chip-vinduer fra `bootstrap["chips"]`** i stedet for hardkodet GW19-split; støtt evt. nye 2026/27-regler. *(optimizer)*
+- [ ] **Ærlighet/Arkiv**: modell vs `ep_next` vs faktisk per GW, kapteinsfangst og transfer-ROI fra `predictions_log`. *(model + frontend)*
+
+### P2 · Modell og optimering
+
+- [ ] Sjekk xPts-nivå for toppspisser mot ekte data (Haaland ~6 i mock virker lavt; forsvarere topper pga. DEFCON + CS + `ep_blend`). Vurder `ep_blend` kun når `ep_next` er ferskt. *(model)*
+- [ ] Kalibrering per posisjon (bias −0,07 til −0,09 totalt; sjekk per pos/prisklasse). *(model)*
+- [ ] Usikkerhet: p10–p90 per spiller fra `uncertainty.py` koblet til xPts (brukes av cockpit-kortene). *(model)*
+- [ ] Planner: warm start / incumbent fra enkeltrunde-optimering for å kutte rot-heuristikk (~2–3 s per profil på én kjerne); vurder forhåndsberegning i cron for kjente brukere. *(optimizer)*
+- [ ] Planner: modeller benkerekkefølge/autobytte-verdi og chips (BB/FH/WC) inne i flerrunde-MILP-en. *(optimizer)*
+- [ ] Rang-simulering og chip-MC forhåndsberegnet i cron + cache for tunge kall. *(platform)*
+
+### P3 · Fundament (Fase 4)
+
+- [ ] **Splitt `web.html`** (~15k linjer, 870 KB) i `static/css/*.css` + `static/js/*.js` (ES-moduler) med filhash for cache-busting; flytt inline `onclick` til event delegation (kreves for å fjerne `'unsafe-inline'` fra CSP). *(frontend)*
+- [ ] **Splitt `web.py`** (~4k linjer) i Flask-blueprints (`routes/players.py`, `league.py`, `plan.py`, `push.py`, `admin.py`). *(platform)*
+- [ ] Én delt `httpx.Client` med retry/backoff i `api.py`. *(platform)*
+- [ ] Input-validering på alle endepunkter (typer/grenser) + strukturerte feilsvar; ikke lek `str(e)` til klient. *(platform)*
+- [ ] Strukturert logging + enkel feilrapportering (f.eks. Sentry free) og responstidsmåling per endepunkt. *(platform)*
+- [ ] `CACHE_VERSION` i `sw.js` fra git-SHA ved oppstart i stedet for manuell bump. *(platform)*
+- [ ] Testdekning: snapshot-test av xPts for faste spillere, API-kontrakttester for `/api/optimize` og `/api/multi-gw`. *(platform + reviewer)*
+- [ ] Lighthouse i CI (mål: ytelse > 85, a11y > 95 på mobil). *(platform)*
+
+### Målinger (følges opp per GW)
+
+Kapteinsfangst · xPts-MAE vs `ep_next` · transfer-ROI over 3 GW · tid til første svar på Hjem (< 3 s på 4G) · andel «Godta plan» · push-opt-in · Lighthouse · grønn CI.
+
+---
+
 ## Gjenstående oppgaver (per 2026-05-02)
 
 Funksjonaliteten er ferdig utviklet — disse punktene er **aktivering og drift**.
@@ -46,11 +130,13 @@ Environment, og som GitHub Actions secrets der det trengs for cron.
 | `VAPID_PUBLIC_KEY` | ❌ mangler | Render env | base64-streng (~88 tegn) | push subscribe + send |
 | `VAPID_PRIVATE_KEY` | ❌ mangler | Render env | base64-streng (~44 tegn) | push send |
 | `VAPID_SUBJECT` | ❌ mangler | Render env | `mailto:robert@kolakowski.no` | push send (kontakt-info) |
-| `CRON_TOKEN` | ❌ mangler | Render env + GH secret | random 32-tegns string | beskytter `/api/push/dispatch` |
+| `CRON_TOKEN` | ⚠️ genereres av Render (`render.yaml`) — må kopieres til GH secret | Render env + GH secret | random 32-tegns string | **påkrevd i prod**: alle admin/cron-endepunkter (fail closed) + predictions-snapshot cron |
+| `DATABASE_URL` | ❌ mangler | Render env | `postgresql://…` (Neon/Supabase/Render) | varig lagring av prefs, watchlist, push-abonnement, eier-tokens |
+| `WEB_CONCURRENCY` / `GUNICORN_THREADS` / `GUNICORN_TIMEOUT` | ✅ default (2 / 4 / 120) | render.yaml / Render env | heltall | `gunicorn.conf.py` |
 | `FOOTBALL_DATA_API_KEY` | ❌ mangler (valgfri) | Render env | API-token fra football-data.org | dommerstatistikk i predictions |
 | `FPL_DATA_DIR` | ✅ default | (ikke satt) | sti til data/-mappen | overstyrer default `<repo>/data` — sett kun hvis volume mountes andre steder |
 | `TSDL_PL_XLSX` | ✅ default | (ikke satt) | full sti til xlsx-fil | overstyrer default Scraper-output-sti for `build_team_priors.py` lokal kjøring |
-| `PYTHON_VERSION` | ✅ satt | render.yaml | `3.11` | Render build runtime |
+| `PYTHON_VERSION` | ✅ satt | render.yaml | `3.11.12` | Render build runtime |
 
 **Generering av CRON_TOKEN** (random 32-byte hex):
 ```bash
