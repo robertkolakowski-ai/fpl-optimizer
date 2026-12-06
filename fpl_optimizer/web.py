@@ -12,6 +12,8 @@ import httpx
 
 from .analyzer import compute_projected_minutes, compute_rotation_risk, score_players
 from .api import (
+    make_client,
+    fetch_element_summary,
     fetch_entry_history,
     fetch_league_standings,
     fetch_live_gameweek,
@@ -20,6 +22,7 @@ from .api import (
     load_data,
     load_user_team,
 )
+from .api import BASE_URL as FPL_BASE_URL
 from .models import Player, Squad
 from .optimizer import select_squad
 from .football_data import get_fd_team_id, get_match_referee, get_referee_data, get_team_stats, fetch_season_matches
@@ -476,7 +479,7 @@ def api_push_dispatch():
 @app.route("/api/leagues/<int:user_id>")
 def api_leagues_alias(user_id):
     try:
-        with httpx.Client(timeout=15) as client:
+        with make_client(15) as client:
             entry = fetch_user_entry(client, user_id)
         leagues = entry.get("leagues", {})
         return jsonify({
@@ -622,7 +625,7 @@ def api_score_history_refresh_actuals():
         snap_gws = score_history.list_gameweeks()
         finished = {g.id for g in gameweeks if g.finished}
         total = 0
-        with httpx.Client(timeout=20) as client:
+        with make_client(20) as client:
             for gw in snap_gws:
                 if gw not in finished:
                     continue
@@ -1128,7 +1131,7 @@ def api_user(user_id):
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     try:
-        with httpx.Client(timeout=30) as client:
+        with make_client(30) as client:
             entry = fetch_user_entry(client, user_id)
             history = fetch_entry_history(client, user_id)
 
@@ -1232,7 +1235,7 @@ def api_users_history():
                 ],
             }, None
         try:
-            with httpx.Client(timeout=15) as client:
+            with make_client(15) as client:
                 history = fetch_entry_history(client, uid)
             gw_history = history.get("current", [])
             season_history = [
@@ -1271,7 +1274,7 @@ def api_league(league_id):
             ],
         })
     try:
-        with httpx.Client(timeout=30) as client:
+        with make_client(30) as client:
             data = fetch_league_standings(client, league_id)
         league_name = data.get("league", {}).get("name", "")
         standings = []
@@ -1328,12 +1331,12 @@ def api_live(user_id):
 
         if user_id == DEMO_USER_ID:
             demo = _get_demo_squad()
-            with httpx.Client(timeout=30) as client:
+            with make_client(30) as client:
                 live_data = fetch_live_gameweek(client, current_gw.id)
             picks = demo["picks"]
             entry_history = {}
         else:
-            with httpx.Client(timeout=30) as client:
+            with make_client(30) as client:
                 picks_data = fetch_user_picks_full(client, user_id, current_gw.id)
                 live_data = fetch_live_gameweek(client, current_gw.id)
 
@@ -1399,7 +1402,7 @@ def api_live(user_id):
             team_value = round(sum(p.cost for p in _get_demo_squad()["squad"].players) * 10)
         else:
             try:
-                with httpx.Client(timeout=30) as client2:
+                with make_client(30) as client2:
                     entry_data = fetch_user_entry(client2, user_id)
                 total_points = entry_data.get("summary_overall_points", 0)
                 team_value = entry_data.get("last_deadline_value", 0)
@@ -1823,7 +1826,7 @@ def api_rival(rival_id):
         if current_gw is None:
             return jsonify({"error": "Cannot determine current gameweek"}), 400
 
-        with httpx.Client(timeout=30) as client:
+        with make_client(30) as client:
             my_entry = fetch_user_entry(client, user_id)
             rival_entry = fetch_user_entry(client, rival_id)
             my_picks = fetch_user_picks_full(client, user_id, current_gw.id)
@@ -2099,7 +2102,7 @@ def api_transfer_planner(user_id):
             free_transfers = 2
             picks = demo["picks"]
         else:
-            with httpx.Client(timeout=30) as client:
+            with make_client(30) as client:
                 entry = fetch_user_entry(client, user_id)
                 picks_data = fetch_user_picks_full(client, user_id, current_gw.id)
                 history = fetch_entry_history(client, user_id)
@@ -2356,7 +2359,7 @@ def api_ownership():
                         user_captain_id = demo["captain_id"]
                     else:
                         try:
-                            with httpx.Client(timeout=30) as client:
+                            with make_client(30) as client:
                                 picks_data = fetch_user_picks_full(client, uid, current_gw.id)
                             for pick in picks_data.get("picks", []):
                                 if pick.get("is_captain"):
@@ -2397,7 +2400,7 @@ def api_ownership():
             try:
                 lid = int(league_id)
                 uid = int(user_id)
-                with httpx.Client(timeout=30) as client:
+                with make_client(30) as client:
                     league_data = fetch_league_standings(client, lid)
 
                 standings = league_data.get("standings", {}).get("results", [])[:10]
@@ -2407,7 +2410,7 @@ def api_ownership():
 
                 rival_ownership = []
                 if current_gw:
-                    with httpx.Client(timeout=30) as client:
+                    with make_client(30) as client:
                         for entry in standings:
                             eid = entry.get("entry")
                             if eid == uid:
@@ -2807,7 +2810,7 @@ def api_rank_simulation(user_id):
             current_points = 1453
         else:
             squad_players, bank = load_user_team(user_id, players, gameweeks)
-            with httpx.Client(timeout=30) as client:
+            with make_client(30) as client:
                 entry = fetch_user_entry(client, user_id)
             current_rank = entry.get("summary_overall_rank", 500000)
             current_points = entry.get("summary_overall_points", 0)
@@ -3585,12 +3588,7 @@ def api_predictions_refresh_actuals():
         total_updates = 0
         for gw in finished_gws:
             try:
-                live = fetch_live_gameweek(httpx.Client(timeout=15), gw) if False else None
-            except Exception:
-                live = None
-            # Use httpx properly
-            try:
-                with httpx.Client(timeout=15) as client:
+                with make_client(15) as client:
                     live = fetch_live_gameweek(client, gw)
             except Exception:
                 continue
@@ -3646,8 +3644,8 @@ def api_set_pieces():
 def api_player_history(player_id):
     """Return per-gameweek history for a single player."""
     try:
-        with httpx.Client(timeout=30) as client:
-            resp = client.get(f"https://fantasy.premierleague.com/api/element-summary/{player_id}/")
+        with make_client(30) as client:
+            resp = client.get(f"{FPL_BASE_URL}/element-summary/{player_id}/")
             resp.raise_for_status()
             data = resp.json()
         history = []
@@ -3772,7 +3770,7 @@ def api_lineup_predictor():
 def api_user_history(user_id):
     """Return full season GW-by-GW history for a user."""
     try:
-        with httpx.Client(timeout=30) as client:
+        with make_client(30) as client:
             data = fetch_entry_history(client, user_id)
         current = data.get("current", [])
         chips = data.get("chips", [])
@@ -3835,7 +3833,7 @@ def api_league_differentials(league_id):
         if current_gw is None:
             return jsonify({"error": "Cannot determine gameweek"}), 500
 
-        with httpx.Client(timeout=30) as client:
+        with make_client(30) as client:
             standings = fetch_league_standings(client, league_id)
             entries = standings.get("standings", {}).get("results", [])
 

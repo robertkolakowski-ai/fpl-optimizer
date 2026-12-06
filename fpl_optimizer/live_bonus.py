@@ -15,6 +15,8 @@ swap decisions, autosub anticipation.
 """
 from __future__ import annotations
 
+from .api import make_client  # noqa: E402
+
 from collections import defaultdict
 from typing import Any
 
@@ -40,7 +42,7 @@ def project_bonus(
             ]
         }, ...]
     """
-    with httpx.Client(timeout=20) as client:
+    with make_client(20) as client:
         live = fetch_live_gameweek(client, gameweek)
 
     # Build player_id → BPS + minutes from live response

@@ -1,10 +1,36 @@
 from __future__ import annotations
 
+import os
+
 import httpx
 
 from .models import Fixture, Gameweek, Player, Team
 
-BASE_URL = "https://fantasy.premierleague.com/api"
+BASE_URL = os.environ.get("FPL_API_BASE", "https://fantasy.premierleague.com/api").rstrip("/")
+USER_AGENT = "fpl-optimizer (+https://fpl.kolakowski.no)"
+
+
+def make_client(timeout: float = 30.0) -> httpx.Client:
+    """Single factory for every FPL HTTP call in the app.
+
+    - FPL_MOCK=1 routes all requests to the offline fixture API (tests, CI, agents).
+    - Retries transient connection errors; sets a polite User-Agent.
+    Never construct ``httpx.Client`` for FPL elsewhere — use this.
+    """
+    from . import mock_fpl
+
+    headers = {"User-Agent": USER_AGENT}
+    if mock_fpl.enabled():
+        return httpx.Client(transport=mock_fpl.transport(), timeout=timeout, headers=headers,
+                            base_url="https://fantasy.premierleague.com")
+    transport = httpx.HTTPTransport(retries=2)
+    return httpx.Client(timeout=timeout, headers=headers, transport=transport, follow_redirects=True)
+
+
+def fetch_element_summary(client: httpx.Client, player_id: int) -> dict:
+    resp = client.get(f"{BASE_URL}/element-summary/{player_id}/")
+    resp.raise_for_status()
+    return resp.json()
 
 
 def fetch_bootstrap(client: httpx.Client) -> dict:
@@ -180,7 +206,7 @@ def load_user_team(
 
     player_map = {p.id: p for p in all_players}
 
-    with httpx.Client(timeout=30) as client:
+    with make_client() as client:
         entry = fetch_user_entry(client, user_id)
         picks_data = fetch_user_picks_full(client, user_id, current_gw.id)
 
@@ -201,7 +227,7 @@ def load_user_team(
 
 
 def load_data() -> tuple[list[Player], dict[int, Team], list[Gameweek], list[Fixture], list[dict]]:
-    with httpx.Client(timeout=30) as client:
+    with make_client() as client:
         bootstrap = fetch_bootstrap(client)
         raw_fixtures = fetch_fixtures(client)
 

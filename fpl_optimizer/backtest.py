@@ -19,6 +19,8 @@ Critical design choice (raised by elevating from MVP to best-practice):
 """
 from __future__ import annotations
 
+from .api import make_client  # noqa: E402
+
 import json
 import os
 import threading
@@ -196,7 +198,7 @@ def _fetch_histories(
     cache: dict[str, Any],
 ) -> dict[int, list[dict]]:
     histories: dict[int, list[dict]] = {}
-    with httpx.Client(timeout=30) as client:
+    with make_client(30) as client:
         for p in pool:
             data = fetch_element_summary(client, p.id, cache)
             if data:
@@ -231,7 +233,7 @@ def backtest_captain(
 
     salah = next((p for p in players if "salah" in p.name.lower()), None)
     if salah and salah.id not in histories:
-        with httpx.Client(timeout=30) as client:
+        with make_client(30) as client:
             data = fetch_element_summary(client, salah.id, cache)
             if data:
                 histories[salah.id] = data.get("history", [])

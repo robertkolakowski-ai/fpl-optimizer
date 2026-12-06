@@ -18,6 +18,8 @@ Pragmatic shortcuts (called out so we know what we'd improve next):
 """
 from __future__ import annotations
 
+from .api import make_client  # noqa: E402
+
 import random
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -100,7 +102,7 @@ def league_intelligence(
     n_paths: int = 200,
 ) -> dict[str, Any]:
     """Aggregate league picks + simulate rank distribution if `your_team_id` provided."""
-    with httpx.Client(timeout=30) as client:
+    with make_client(30) as client:
         standings = fetch_league_standings(client, league_id)
         members = (standings.get("standings") or {}).get("results", [])[:max_members]
         member_ids = [m["entry"] for m in members]
@@ -259,7 +261,7 @@ def evaluate_transfer_rank_ev(
         return {"error": "No active GW"}
     gw = next_gw.id
 
-    with httpx.Client(timeout=30) as client:
+    with make_client(30) as client:
         standings = fetch_league_standings(client, league_id)
         members = (standings.get("standings") or {}).get("results", [])[:max_members]
         member_ids = [m["entry"] for m in members]

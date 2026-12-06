@@ -23,6 +23,8 @@ Output per player:
 """
 from __future__ import annotations
 
+from .api import make_client  # noqa: E402
+
 import random
 from typing import Any
 
@@ -190,7 +192,7 @@ def estimate_player_uncertainty(
     cache = _load_cache()
     out: dict[int, dict[str, Any]] = {}
 
-    with httpx.Client(timeout=30) as client:
+    with make_client(30) as client:
         for p in pool:
             data = fetch_element_summary(client, p.id, cache)
             if not data:
