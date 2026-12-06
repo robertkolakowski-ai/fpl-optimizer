@@ -19,3 +19,6 @@ build/
 /report.html
 .DS_Store
 Thumbs.db
+
+# Backtest download cache
+data/backtest_cache/

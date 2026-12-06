@@ -1,23 +1,19 @@
-"""Transfer suggestions with proper EV math.
+"""Single-transfer suggestions and quick 0/1/2 plans in real expected points.
 
-Best-practice version (raised from MVP):
-  - Evaluates EP gain over a horizon (default 5 GWs), not single-GW score delta
-  - Uses uncertainty.estimate_player_uncertainty to get fixture-weighted means
-  - Subtracts -4 hit cost for each transfer beyond available free transfers
-  - Honors FT rollover: at most 5 stored FT (FPL 2024+ rule; older was 2)
-  - Recommends 0, 1, or 2 transfers based on which maximizes net EP
+  - Gain = discounted xPts over the horizon (``xpts_by_gw`` from xpts.py),
+    fixture-by-fixture — DGW/BGW and injuries are already inside xPts.
+  - Subtracts -4 for every transfer beyond the free ones (max 5 banked).
+  - For a full joint MILP plan (multiple transfers + XI + captain) see
+    ``optimizer.optimize_transfers``.
 
-Why mean-not-composite-score: composite_score is a relative ranking
-metric (normalized within position group). EP is in real points and can
-be compared apples-to-apples to a -4 hit. Using the mean of the
-fixture-weighted bootstrap gives a fair number that accounts for
-upcoming opponent quality.
+composite_score is a within-position ranking index and is never used here.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .models import Fixture, Gameweek, Player, Squad
+from .models import Player, Squad
+from .optimizer import horizon_value, next_gw_xpts
 
 HIT_COST = 4  # Points cost per transfer beyond your free quota
 MAX_FREE_TRANSFERS = 5  # FPL 2024+ cap
@@ -34,7 +30,7 @@ class TransferSuggestion:
     horizon_gws: int = 1
 
     def to_dict(self) -> dict:
-        pts_gain = round(self.player_in.ep_next - self.player_out.ep_next, 2)
+        pts_gain = round(next_gw_xpts(self.player_in) - next_gw_xpts(self.player_out), 2)
         return {
             "player_out": self.player_out.to_dict(),
             "player_in": self.player_in.to_dict(),
@@ -76,19 +72,13 @@ class TransferPlan:
         }
 
 
-def _player_ep_estimate(p: Player, uncertainty_map: dict[int, dict] | None) -> float:
-    """Returns mean expected points per GW for a player.
-
-    Prefers fixture-weighted bootstrap mean from #4 if available;
-    falls back to FPL's ep_next, then to a composite-score-based estimate.
-    """
+def _player_value(p: Player, uncertainty_map: dict[int, dict] | None, horizon_gws: int) -> float:
+    """Expected points over the horizon (xPts engine; legacy fallbacks)."""
+    if p.xpts_by_gw:
+        return horizon_value(p, horizon_gws, discount=1.0)
     if uncertainty_map and p.id in uncertainty_map:
-        return float(uncertainty_map[p.id].get("mean", 0))
-    if p.ep_next:
-        return float(p.ep_next)
-    # Last resort: scale composite_score (which is in 0-1 range) to a
-    # rough EP estimate using PPG as anchor
-    return p.points_per_game or 3.0
+        return float(uncertainty_map[p.id].get("mean", 0)) * horizon_gws
+    return float(p.ep_next or p.points_per_game or 0.0) * horizon_gws
 
 
 def suggest_transfers(
@@ -111,7 +101,7 @@ def suggest_transfers(
 
     for out_player in squad.players:
         remaining_budget = budget - squad.total_cost + out_player.sell_value
-        out_ep = _player_ep_estimate(out_player, uncertainty_map)
+        out_val = _player_value(out_player, uncertainty_map, horizon_gws)
 
         for candidate in available:
             if candidate.position != out_player.position:
@@ -122,10 +112,11 @@ def suggest_transfers(
             if candidate.team != out_player.team and new_team_count >= 3:
                 continue
 
-            in_ep = _player_ep_estimate(candidate, uncertainty_map)
-            ep_gain_per_gw = in_ep - out_ep
-            ep_gain_horizon = ep_gain_per_gw * horizon_gws
-            score_gain = candidate.composite_score - out_player.composite_score
+            if candidate.status in ("i", "s", "u", "n"):
+                continue
+            ep_gain_horizon = _player_value(candidate, uncertainty_map, horizon_gws) - out_val
+            ep_gain_per_gw = ep_gain_horizon / max(horizon_gws, 1)
+            score_gain = ep_gain_horizon
 
             if ep_gain_horizon > 0:
                 suggestions.append(

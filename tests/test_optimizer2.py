@@ -1,0 +1,134 @@
+"""Optimizer 2.0: xPts objective, captain, transfers, multi-GW planner, chips, FT replay."""
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from fpl_optimizer import chip_mc
+from fpl_optimizer.api import estimate_free_transfers
+from fpl_optimizer.models import Squad
+from fpl_optimizer.optimizer import (
+    MAX_PER_TEAM,
+    _select_starting,
+    next_gw_xpts,
+    optimize_transfers,
+    select_squad,
+)
+from fpl_optimizer.planner import PlanInput, plan_to_rows
+
+
+@pytest.fixture(scope="module")
+def world():
+    from fpl_optimizer.api import load_data
+    players, teams, gameweeks, fixtures, _ = load_data()
+    return players, teams, gameweeks, fixtures
+
+
+def _valid(squad: Squad, budget: float):
+    assert len(squad.players) == 15 and len(squad.starting) == 11 and len(squad.bench) == 4
+    assert squad.total_cost <= budget + 1e-6
+    counts = {}
+    for p in squad.players:
+        counts[p.team] = counts.get(p.team, 0) + 1
+    assert max(counts.values()) <= MAX_PER_TEAM
+    assert [sum(p.position == k for p in squad.players) for k in (1, 2, 3, 4)] == [2, 5, 5, 3]
+
+
+def test_captain_is_best_next_gw_starter(world):
+    players, *_ = world
+    sq = select_squad(players, 100.0)
+    _valid(sq, 100.0)
+    cap = next(p for p in sq.starting if p.id == sq.captain_id)
+    assert next_gw_xpts(cap) == pytest.approx(max(next_gw_xpts(p) for p in sq.starting))
+    assert sq.vice_captain_id != sq.captain_id
+
+
+def test_squad_beats_naive_template(world):
+    players, *_ = world
+    sq = select_squad(players, 100.0, horizon=1)
+    naive = select_squad(sorted(players, key=lambda p: -p.selected_by_percent)[:120], 100.0, horizon=1)
+    assert sum(p.xpts for p in sq.starting) >= sum(p.xpts for p in naive.starting) - 1e-6
+
+
+def test_bench_is_weighted_low(world):
+    players, *_ = world
+    sq = select_squad(players, 100.0)
+    assert sum(p.cost for p in sq.bench) < sum(p.cost for p in sq.starting) / 11 * 4
+
+
+def test_lock_and_exclude(world):
+    players, *_ = world
+    best = max(players, key=lambda p: p.xpts_horizon)
+    cheap = min((p for p in players if p.position == 3 and p.xpts > 1), key=lambda p: p.cost)
+    sq = select_squad(players, 100.0, lock_ids={cheap.id}, exclude_ids={best.id})
+    ids = {p.id for p in sq.players}
+    assert cheap.id in ids and best.id not in ids
+
+
+def test_select_starting_valid_formation(world):
+    players, *_ = world
+    sq = select_squad(players, 100.0)
+    s2 = Squad(players=list(sq.players))
+    _select_starting(s2)
+    assert len(s2.starting) == 11 and s2.captain_id in {p.id for p in s2.starting}
+
+
+def test_optimize_transfers_respects_budget_and_hits(world):
+    players, *_ = world
+    cur = [copy.copy(p) for p in select_squad(players, 88.0, horizon=1).players]
+    res = optimize_transfers(cur, players, bank=0.5, free_transfers=1, max_transfers=2, horizon=4)
+    assert res and res[0].net_gain == max(r.net_gain for r in res)
+    by_n = {r.n_transfers: r for r in res}
+    assert by_n[0].hit_cost == 0 and by_n[0].gross_gain == pytest.approx(0.0, abs=1e-6)
+    if 2 in by_n:
+        assert by_n[2].hit_cost == 4
+    for r in res:
+        assert r.bank_after >= -1e-6
+        for m in r.moves:
+            assert m.out.position == m.inn.position
+
+
+def test_multi_gw_planner_banks_and_plans(world):
+    players, _, gameweeks, _ = world
+    cur = [copy.copy(p) for p in select_squad(players, 90.0, horizon=1).players]
+    rows = plan_to_rows(PlanInput(squad=cur, players=players, gameweeks=gameweeks, bank=3.0,
+                                  free_transfers=1, horizon=4, risk_profile="balanced"))
+    assert len(rows) == 4
+    for r in rows:
+        assert 0 <= r["free_transfers"] <= 5 and r["captain"]
+    safe = plan_to_rows(PlanInput(squad=cur, players=players, gameweeks=gameweeks, bank=3.0,
+                                  free_transfers=1, horizon=4, risk_profile="safe"))
+    assert all(r["hit_cost"] == 0 for r in safe)
+
+
+@pytest.mark.parametrize("history,expected", [
+    ({"current": []}, 1),
+    ({"current": [{"event": 1, "event_transfers": 0}]}, 1),
+    ({"current": [{"event": 1, "event_transfers": 0}, {"event": 2, "event_transfers": 0}]}, 2),
+    ({"current": [{"event": e, "event_transfers": 0} for e in range(1, 10)]}, 5),
+    ({"current": [{"event": 1, "event_transfers": 0}, {"event": 2, "event_transfers": 0},
+                  {"event": 3, "event_transfers": 3}]}, 1),
+    ({"current": [{"event": 1, "event_transfers": 0}, {"event": 2, "event_transfers": 0},
+                  {"event": 3, "event_transfers": 9}], "chips": [{"name": "wildcard", "event": 3}]}, 3),
+])
+def test_estimate_free_transfers(history, expected):
+    assert estimate_free_transfers(history) == expected
+
+
+def test_all_chips_doubled_and_half_windows():
+    assert set(chip_mc.CHIP_NAMES_DEFAULT) == {"WC1", "FH1", "BB1", "TC1", "WC2", "FH2", "BB2", "TC2"}
+    assert chip_mc._chip_allowed_in_gw("TC1", 19) and not chip_mc._chip_allowed_in_gw("TC1", 20)
+    assert chip_mc._chip_allowed_in_gw("BB2", 20) and not chip_mc._chip_allowed_in_gw("BB2", 19)
+    avail = chip_mc.available_chip_codes([{"name": "3xc", "event": 5}, {"name": "wildcard", "event": 25}])
+    assert "TC1" not in avail and "WC2" not in avail and "TC2" in avail and "WC1" in avail
+
+
+def test_chip_mc_runs_on_real_data(world):
+    players, _, gameweeks, fixtures = world
+    rem = [g.id for g in gameweeks if not g.finished]
+    r = chip_mc.simulate_chips(players, rem, fixtures, gameweeks, n_simulations=60)
+    assert set(r["chips"]) == set(chip_mc.CHIP_NAMES_DEFAULT)
+    for c, v in r["chips"].items():
+        if v["best_gw"] is not None:
+            assert chip_mc._chip_allowed_in_gw(c, v["best_gw"])

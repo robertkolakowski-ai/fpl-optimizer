@@ -13,19 +13,19 @@ import httpx
 from .analyzer import compute_projected_minutes, compute_rotation_risk, score_players
 from .api import (
     make_client,
-    fetch_element_summary,
     fetch_entry_history,
     fetch_league_standings,
     fetch_live_gameweek,
     fetch_user_entry,
     fetch_user_picks_full,
+    estimate_free_transfers,
     load_data,
     load_user_team,
 )
 from .api import BASE_URL as FPL_BASE_URL
 from .models import Player, Squad
 from .optimizer import select_squad
-from .football_data import get_fd_team_id, get_match_referee, get_referee_data, get_team_stats, fetch_season_matches
+from .football_data import get_fd_team_id, get_match_referee, get_referee_data, get_team_stats
 from .predictions import generate_predictions, predict_cards, predict_corners, predict_shots, get_player_card_risks, predict_other_markets
 from . import predictions_log
 from . import score_history
@@ -39,11 +39,7 @@ from . import ml_baseline
 from . import team_priors as team_priors_mod
 from . import push_notifications as push_mod
 from .cache import (
-    etag_for,
-    sqlite_cache_get,
-    sqlite_cache_get_with_etag,
     sqlite_cache_invalidate,
-    sqlite_cache_set,
     sqlite_cache_stats,
 )
 from .transfers import suggest_transfers
@@ -78,6 +74,11 @@ def _get_cached_data():
         return _cache["data"]
 
     players, teams, gameweeks, fixtures, chip_windows = load_data()
+    # Score ONCE per data load. Request handlers must treat Player objects as
+    # read-only (copy before mutating) — they are shared across threads.
+    score_players(players, fixtures, gameweeks, teams, lookahead=5)
+    compute_rotation_risk(players)
+    compute_projected_minutes(players, gameweeks)
     _cache["data"] = (players, teams, gameweeks, fixtures)
     _cache["chip_windows"] = chip_windows
     _cache["ts"] = now
@@ -267,16 +268,13 @@ def _get_demo_squad():
         return _cache["demo_squad"]
 
     players, teams, gameweeks, fixtures = _get_cached_data()
-    score_players(players, fixtures, gameweeks, teams, lookahead=5)
-    compute_rotation_risk(players)
 
     squad = select_squad(players, budget=99.0, risk_mode="balanced")
 
-    # Determine captain (highest ep_next outfield starter) and vice
-    outfield_starting = [p for p in squad.starting if p.position != 1]
-    ranked = sorted(outfield_starting, key=lambda p: p.ep_next, reverse=True)
-    captain = ranked[0] if ranked else squad.starting[0]
-    vice = ranked[1] if len(ranked) > 1 else captain
+    # Captain/vice chosen jointly by the MILP on next-GW xPts
+    by_id = {p.id: p for p in squad.starting}
+    captain = by_id.get(squad.captain_id) or squad.starting[0]
+    vice = by_id.get(squad.vice_captain_id) or captain
 
     picks = []
     for i, p in enumerate(squad.starting):
@@ -315,8 +313,23 @@ def _demo_user_team():
     return demo["squad"].players, demo["bank"]
 
 
+def _user_context(user_id: int, players, gameweeks) -> tuple[list[Player], float, int]:
+    """(squad_players, bank, free_transfers) for a manager (or the demo team)."""
+    if user_id == DEMO_USER_ID:
+        squad_players, bank = _demo_user_team()
+        return squad_players, bank, 2
+    squad_players, bank = load_user_team(user_id, players, gameweeks)
+    try:
+        with make_client(15) as client:
+            ft = estimate_free_transfers(fetch_entry_history(client, user_id))
+    except httpx.HTTPError:
+        ft = 1
+    return squad_players, bank, ft
+
+
 POS_MAP = {"GK": 1, "DEF": 2, "MID": 3, "FWD": 4}
 SORT_FIELDS = {
+    "xpts", "xpts_horizon", "xmins", "p_start",
     "name", "team", "position", "cost", "total_points", "minutes",
     "goals", "assists", "clean_sheets", "bonus", "form",
     "points_per_game", "xG", "xA", "ict_index", "composite_score",
@@ -496,9 +509,6 @@ def api_transfer_suggestions_alias(user_id):
     """Return top 1-2 transfer suggestions for the home brief card."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams)
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
         try:
             user_players, _bank = load_user_team(user_id, players, gameweeks)
         except Exception:
@@ -549,7 +559,6 @@ def api_score_breakdown(player_id):
     """
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
         p = next((pl for pl in players if pl.id == player_id), None)
         if not p:
             return jsonify({"error": "Player not found"}), 404
@@ -599,7 +608,6 @@ def api_score_history_snapshot():
     try:
         data = request.get_json(silent=True) or {}
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
         gw = data.get("gw")
         if not gw:
             current_gw = next((g for g in gameweeks if g.is_next), None) or next((g for g in gameweeks if g.is_current), None)
@@ -657,7 +665,6 @@ def api_backtest_captain():
         top_pool = int(request.args.get("top_pool", 80))
         max_gws = request.args.get("max_gws", type=int)
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
         finished = sorted([g.id for g in gameweeks if g.finished])
         if max_gws:
             finished = finished[-max_gws:]
@@ -686,7 +693,6 @@ def api_captain_uncertainty():
         top_pool = int(request.args.get("top_pool", 80))
         top_n = int(request.args.get("top_n", 10))
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
         recs = uncertainty_mod.captain_recommendations(
             players, fixtures, gameweeks,
             risk_mode=mode, top_pool=top_pool, top_n_results=top_n,
@@ -761,7 +767,6 @@ def api_live_projected_bonus():
 def api_league_intelligence(league_id):
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams)
         gw = request.args.get("gw", type=int)
         if not gw:
             current = next((g for g in gameweeks if g.is_current), None) or next(
@@ -802,7 +807,6 @@ def api_league_transfer_ev(league_id):
         if not (team_id and out_id and in_id):
             return jsonify({"error": "team_id, out and in are required"}), 400
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams)
         result = league_intel.evaluate_transfer_rank_ev(
             league_id, team_id, out_id, in_id,
             fixtures, gameweeks, players, n_paths=n_paths,
@@ -820,12 +824,29 @@ def api_chips_monte_carlo():
     try:
         n_sims = int(request.args.get("n", 500))
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams)
         remaining = [g.id for g in gameweeks if not g.finished]
         if not remaining:
             return jsonify({"error": "No remaining GWs"}), 400
+        n_sims = max(50, min(2000, n_sims))
+        chips_available = None
+        squad_ids = None
+        uid = request.args.get("user_id", type=int)
+        if uid is not None:
+            try:
+                if uid == DEMO_USER_ID:
+                    squad_players, _ = _demo_user_team()
+                    used = []
+                else:
+                    squad_players, _ = load_user_team(uid, players, gameweeks)
+                    with make_client(15) as client:
+                        used = fetch_entry_history(client, uid).get("chips", [])
+                squad_ids = {p.id for p in squad_players}
+                chips_available = chip_mc.available_chip_codes(used)
+            except Exception as e:  # fall back to generic (all chips, average team)
+                app.logger.info("chip MC user context failed: %s", e)
         result = chip_mc.simulate_chips(
-            players, remaining, fixtures, gameweeks, n_simulations=n_sims
+            players, remaining, fixtures, gameweeks, n_simulations=n_sims,
+            chips_available=chips_available, squad_ids=squad_ids,
         )
         return jsonify(result)
     except Exception as e:
@@ -841,7 +862,6 @@ _ml_model_cache: dict = {}
 def api_ml_train():
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams)
         model = ml_baseline.train_baseline(players)
         if "error" in model:
             return jsonify(model), 400
@@ -857,7 +877,6 @@ def api_ml_compare():
     try:
         model = _ml_model_cache.get("model")
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams)
         if not model:
             model = ml_baseline.train_baseline(players)
             if "error" not in model:
@@ -879,7 +898,6 @@ def api_backtest_top_n():
         top_pool = int(request.args.get("top_pool", 80))
         max_gws = request.args.get("max_gws", type=int)
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
         finished = sorted([g.id for g in gameweeks if g.finished])
         if max_gws:
             finished = finished[-max_gws:]
@@ -932,9 +950,6 @@ def api_player_detail(player_id):
     """Detailed player view with fixture ticker and composite breakdown."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
 
         player_map = {p.id: p for p in players}
         p = player_map.get(player_id)
@@ -1162,12 +1177,7 @@ def api_user(user_id):
         gw_transfers = latest_gw.get("event_transfers", 0)
         gw_hits = latest_gw.get("event_transfers_cost", 0)
 
-        # Estimate free transfers
-        free_transfers = 1
-        if len(gw_history) >= 2:
-            prev_transfers = gw_history[-2].get("event_transfers", 0)
-            if prev_transfers == 0:
-                free_transfers = min(free_transfers + 1, 5)
+        free_transfers = estimate_free_transfers(history)
 
         # Season history (last 10 GWs for sparkline)
         season_history = [
@@ -1509,41 +1519,38 @@ def api_fdr():
 
 @app.route("/api/captain-picks")
 def api_captain_picks():
-    """Top captain picks with expected value for chart display."""
+    """Top captain picks ranked by next-GW expected points (xPts engine).
+
+    Captain value is in real points, comparable across positions, so a
+    defender only tops this list when he genuinely projects more points.
+    """
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=1)
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
+        from .xpts import explain_xpts
 
-        # Count fixtures per team for the next GW (DGW detection)
-        current_gw = next((gw for gw in gameweeks if gw.is_next), None)
-        if current_gw is None:
-            current_gw = next((gw for gw in gameweeks if gw.is_current), None)
-        team_fixture_count: dict[int, int] = {}
-        if current_gw:
-            for f in fixtures:
-                if f.gameweek == current_gw.id:
-                    team_fixture_count[f.home_team] = team_fixture_count.get(f.home_team, 0) + 1
-                    team_fixture_count[f.away_team] = team_fixture_count.get(f.away_team, 0) + 1
-
-        # Outfield players sorted by composite score (1-GW lookahead)
+        pool = [p for p in players if p.position in (2, 3, 4)]
+        scope = "global"
+        uid_raw = (request.args.get("user_id") or "").strip()
+        if uid_raw.lstrip("-").isdigit():
+            uid = int(uid_raw)
+            try:
+                squad_players, _bank = _demo_user_team() if uid == DEMO_USER_ID else load_user_team(uid, players, gameweeks)
+                ids = {sp.id for sp in squad_players}
+                pool = [p for p in pool if p.id in ids]
+                scope = "squad"
+            except Exception:  # unknown manager → fall back to global list
+                scope = "global"
         candidates = sorted(
-            [p for p in players if p.position in (2, 3, 4)],
-            key=lambda p: p.composite_score,
+            [p for p in pool if p.xpts > 0],
+            key=lambda p: (p.xpts, p.xpts_horizon),
             reverse=True,
         )[:15]
 
         picks = []
         for p in candidates:
-            num_fixtures = team_fixture_count.get(p.team, 1)
-            # Captain EV = ep_next * 2 (captain multiplier) * fixture multiplier
-            # For DGW players, ep_next already accounts for double fixtures
-            captain_ev = round(p.ep_next * 2, 2)
-            # Breakdown components for chart
-            form_component = round(p.form * 0.3, 2)
-            fixture_component = round(p.fixture_difficulty * 3, 2)
-            xg_component = round((p.xG + p.xA) * 0.4, 2)
-
+            num_fixtures = len(p.xpts_fixtures) or 1
+            bd = p.xpts_breakdown or {}
             picks.append({
                 "id": p.id,
                 "name": p.name,
@@ -1558,20 +1565,31 @@ def api_captain_picks():
                 "composite_score": round(p.composite_score, 3),
                 "selected_by_percent": p.selected_by_percent,
                 "ep_next": round(p.ep_next, 2),
-                "captain_ev": captain_ev,
+                "xpts": p.xpts,
+                "xpts_horizon": p.xpts_horizon,
+                "p_start": p.p_start,
+                "captain_ev": round(p.xpts * 2, 2),
                 "num_fixtures": num_fixtures,
                 "is_dgw": num_fixtures >= 2,
+                "expected_points": p.xpts,
+                "price": p.cost,
+                "xg_per_90": round(p.xG / p.minutes * 90, 2) if p.minutes else 0.0,
+                "next_opponent": " + ".join(teams_dict.get(f["opponent"], "?") for f in p.xpts_fixtures),
+                "is_home": bool(p.xpts_fixtures and p.xpts_fixtures[0]["home"]),
+                "fixtures": [
+                    {**f, "opponent_id": f["opponent"], "opponent": teams_dict.get(f["opponent"], "?"),
+                     "is_home": f["home"]} for f in p.xpts_fixtures
+                ],
+                "why": explain_xpts(p),
                 "ev_breakdown": {
-                    "form": form_component,
-                    "fixture": fixture_component,
-                    "xgi": xg_component,
+                    "attack": round(bd.get("goals", 0) + bd.get("assists", 0), 2),
+                    "defence": round(bd.get("clean_sheet", 0) + bd.get("conceded", 0) + bd.get("defcon", 0)
+                                     + bd.get("saves", 0), 2),
+                    "base": round(bd.get("appearance", 0) + bd.get("bonus", 0) + bd.get("cards", 0), 2),
                 },
             })
 
-        # Re-score with normal lookahead to not affect cache
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-
-        return jsonify({"picks": picks})
+        return jsonify({"picks": picks, "metric": "xpts", "scope": scope})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1617,9 +1635,6 @@ def api_differentials():
     """Differential Finder 2.0: low-ownership players with high upside."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
         max_ownership = float(request.args.get("max_ownership", 10.0))
@@ -1673,7 +1688,6 @@ def api_rotation_risk():
     """Players flagged as rotation risks."""
     try:
         players, teams, _, _ = _get_cached_data()
-        compute_rotation_risk(players)
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
         risky = sorted(
@@ -1711,8 +1725,6 @@ def api_minutes_projection():
     """Projected minutes per GW for all players."""
     try:
         players, teams, gameweeks, _ = _get_cached_data()
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
         result = list(players)
@@ -1760,7 +1772,6 @@ def api_compare():
             return jsonify({"error": "Provide 2-4 player IDs"}), 400
 
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
         player_map = {p.id: p for p in players}
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
@@ -2085,7 +2096,6 @@ def api_transfer_planner(user_id):
     """Returns user's current squad with full player data for the transfer planner."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
         player_map = {p.id: p for p in players}
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
@@ -2114,8 +2124,8 @@ def api_transfer_planner(user_id):
                 if h.get("event") == current_gw.id:
                     current_history = h
                     break
-            # FPL doesn't expose free transfers directly; estimate from entry
-            free_transfers = 1  # default
+            # FPL doesn't expose free transfers publicly; replay history
+            free_transfers = estimate_free_transfers(history)
             picks = picks_data.get("picks", [])
 
         squad = []
@@ -2220,64 +2230,78 @@ def api_transfer_planner(user_id):
 
 @app.route("/api/optimize", methods=["POST"])
 def api_optimize():
-    data = request.get_json(force=True)
-    budget = float(data.get("budget", 100.0))
-    lookahead = int(data.get("lookahead", 5))
-    user_id = data.get("user_id", "").strip() if data.get("user_id") else ""
+    """Optimal squad (MILP on xPts) + optional transfer plan for a manager.
+
+    Body: budget, lookahead (horizon GWs, 1-8), user_id, risk_mode
+    (safe|balanced|aggressive), bank_adjust, free_transfers (override),
+    max_transfers (0-5), lock_ids[], exclude_ids[].
+    """
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        budget = max(80.0, min(120.0, float(data.get("budget", 100.0))))
+        lookahead = max(1, min(8, int(data.get("lookahead", 5))))
+        bank_adjust = max(-5.0, min(5.0, float(data.get("bank_adjust", 0) or 0)))
+        max_transfers = max(0, min(5, int(data.get("max_transfers", 3))))
+        lock_ids = {int(x) for x in (data.get("lock_ids") or [])}
+        exclude_ids = {int(x) for x in (data.get("exclude_ids") or [])}
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid parameters"}), 400
+    user_id = str(data.get("user_id") or "").strip()
     risk_mode = data.get("risk_mode", "balanced")
-    bank_adjust = float(data.get("bank_adjust", 0))
     if risk_mode not in ("safe", "balanced", "aggressive"):
         risk_mode = "balanced"
 
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=lookahead)
-        # Compute rotation risk (needed for safe mode scoring)
-        compute_rotation_risk(players)
+        from .optimizer import optimize_transfers, _select_starting
 
-        # If user ID provided, load their team and suggest transfers
         user_team_info = None
         if user_id:
             try:
                 uid = int(user_id)
-                if uid == DEMO_USER_ID:
-                    squad_players, bank = _demo_user_team()
-                else:
-                    squad_players, bank = load_user_team(uid, players, gameweeks)
-                # Apply bank adjustment (user correction for selling price differences)
+            except ValueError:
+                return jsonify({"error": "Invalid FPL user ID"}), 400
+            try:
+                squad_players, bank, free_transfers = _user_context(uid, players, gameweeks)
+                if data.get("free_transfers") is not None:
+                    free_transfers = max(0, min(5, int(data["free_transfers"])))
                 bank += bank_adjust
-                # Build a Squad from the user's current team
                 user_squad = Squad(players=squad_players)
                 user_squad.budget_remaining = bank
-                # Select starting XI from user's squad
-                from .optimizer import _select_starting
                 _select_starting(user_squad)
-                # Suggest transfers for their team
-                # Use sell_value (FPL selling prices) for accurate budget
+                plans = optimize_transfers(
+                    squad_players, players, bank, free_transfers,
+                    max_transfers=max_transfers, horizon=lookahead, risk_mode=risk_mode,
+                    lock_ids=lock_ids, exclude_ids=exclude_ids,
+                )
                 user_transfers = suggest_transfers(
-                    user_squad, players, budget=sum(p.sell_value for p in squad_players) + bank
+                    user_squad, players, budget=sum(p.sell_value for p in squad_players) + bank,
+                    horizon_gws=lookahead,
                 )
                 user_team_info = {
                     "squad": user_squad.to_dict(),
                     "transfers": [t.to_dict() for t in user_transfers],
+                    "plans": [pl.to_dict() for pl in plans],
+                    "best_plan": plans[0].to_dict() if plans else None,
+                    "free_transfers": free_transfers,
                     "bank": round(bank, 1),
                 }
-            except ValueError:
-                return jsonify({"error": "Invalid FPL user ID"}), 400
-            except Exception as e:
+            except Exception as e:  # keep the optimal-squad part usable
+                app.logger.warning("optimize user part failed: %s", e)
                 user_team_info = {"error": str(e)}
 
         # Always run the full optimizer for the "optimal squad" section
-        squad = select_squad(players, budget=budget, risk_mode=risk_mode)
-        transfer_list = suggest_transfers(squad, players, budget=budget)
+        squad = select_squad(players, budget=budget, risk_mode=risk_mode, horizon=lookahead,
+                             lock_ids=lock_ids, exclude_ids=exclude_ids)
+        transfer_list = suggest_transfers(squad, players, budget=budget, horizon_gws=lookahead)
 
-        # Top 10 per position
+        # Top 10 per position by expected points over the horizon
         pos_names = {1: "Goalkeepers", 2: "Defenders", 3: "Midfielders", 4: "Forwards"}
         top_by_position = {}
         for pos, name in pos_names.items():
             ranked = sorted(
                 [p for p in players if p.position == pos],
-                key=lambda p: p.composite_score,
+                key=lambda p: p.xpts_horizon,
                 reverse=True,
             )[:10]
             top_by_position[name] = [p.to_dict() for p in ranked]
@@ -2290,6 +2314,8 @@ def api_optimize():
             "top_by_position": top_by_position,
             "teams": teams_dict,
             "risk_mode": risk_mode,
+            "horizon": lookahead,
+            "metric": "xpts",
         }
 
         if user_team_info:
@@ -2306,11 +2332,10 @@ def api_ownership():
     """Enhanced EO modelling with personal risk, league comparison, and captain chart."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=1)
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
         outfield = [p for p in players if p.position in (2, 3, 4) and p.selected_by_percent > 0]
-        outfield.sort(key=lambda p: p.ep_next, reverse=True)
+        outfield.sort(key=lambda p: p.xpts, reverse=True)
         captain_pool_total = sum(p.selected_by_percent for p in outfield[:10])
 
         result = []
@@ -2509,7 +2534,6 @@ def api_ownership():
             for r in result[:8]
         ]
 
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
 
         response = {"players": result, "captain_chart": captain_chart, "captain_scenarios": captain_scenarios, "rank_band": rank_band}
         if personal_risk:
@@ -2544,8 +2568,6 @@ def api_squad_analysis(user_id):
     """Squad health summary: score, fixture outlook, strengths and weaknesses."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-        compute_rotation_risk(players)
         player_map = {p.id: p for p in players}
 
         if user_id == DEMO_USER_ID:
@@ -2630,8 +2652,6 @@ def api_transfer_gain(user_id):
     """Transfer gain vs hit cost chart data for a user's squad."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-        compute_rotation_risk(players)
         player_map = {p.id: p for p in players}
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
@@ -2659,8 +2679,8 @@ def api_transfer_gain(user_id):
                 if candidate.team != out_p.team and team_counts.get(candidate.team, 0) >= 3:
                     continue
 
-                pts_gain = candidate.ep_next - out_p.ep_next
-                score_gain = candidate.composite_score - out_p.composite_score
+                pts_gain = candidate.xpts - out_p.xpts
+                score_gain = candidate.xpts_horizon - out_p.xpts_horizon
                 if score_gain <= 0:
                     continue
 
@@ -2719,45 +2739,41 @@ def api_multi_gw(user_id):
         single_profile = request.args.get("profile")
 
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=1)
-
-        if user_id == DEMO_USER_ID:
-            squad_players, bank = _demo_user_team()
-        else:
-            squad_players, bank = load_user_team(user_id, players, gameweeks)
+        squad_players, bank, free_transfers = _user_context(user_id, players, gameweeks)
+        ft_override = request.args.get("free_transfers", type=int)
+        if ft_override is not None:
+            free_transfers = max(0, min(5, ft_override))
 
         from .multi_gw import plan_transfers
 
         def _summarize(plan_list: list[dict]) -> dict:
             """Compact summary so frontend can compare profiles at a glance."""
-            transfers = sum(1 for g in plan_list if g.get("transfer_in"))
+            transfers = sum(len(g.get("transfers") or []) for g in plan_list)
             hits = sum(g.get("hit_cost", 0) for g in plan_list)
             xpts_gain = round(sum(g.get("expected_points_gain", 0) for g in plan_list), 2)
             return {"transfers": transfers, "hits": hits, "xpts_gain_total": xpts_gain}
 
         def _plan(profile: str) -> dict:
             p = plan_transfers(squad_players, players, fixtures, gameweeks,
-                               teams, bank, horizon, risk_profile=profile)
+                               teams, bank, horizon, free_transfers=free_transfers, risk_profile=profile)
             return {"plan": p, "summary": _summarize(p), "profile": profile}
 
         if single_profile in ("safe", "balanced", "aggressive"):
             plan = plan_transfers(squad_players, players, fixtures, gameweeks,
-                                  teams, bank, horizon, risk_profile=single_profile)
+                                  teams, bank, horizon, free_transfers=free_transfers,
+                                  risk_profile=single_profile)
             return jsonify({"plan": plan, "horizon": horizon, "bank": round(bank, 1),
-                            "profile": single_profile})
+                            "free_transfers": free_transfers, "profile": single_profile})
 
         # Default: return all three
+        plans = {prof: _plan(prof) for prof in ("safe", "balanced", "aggressive")}
         return jsonify({
-            "plans": {
-                "safe":       _plan("safe"),
-                "balanced":   _plan("balanced"),
-                "aggressive": _plan("aggressive"),
-            },
+            "plans": plans,
             "horizon": horizon,
             "bank": round(bank, 1),
+            "free_transfers": free_transfers,
             # Back-compat: also expose balanced as top-level "plan"
-            "plan": plan_transfers(squad_players, players, fixtures, gameweeks,
-                                   teams, bank, horizon, risk_profile="balanced"),
+            "plan": plans["balanced"]["plan"],
         })
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
@@ -2800,7 +2816,6 @@ def api_rank_simulation(user_id):
         hits = int(request.args.get("hits", 0))
 
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=1)
         player_map = {p.id: p for p in players}
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
@@ -2815,24 +2830,31 @@ def api_rank_simulation(user_id):
             current_rank = entry.get("summary_overall_rank", 500000)
             current_points = entry.get("summary_overall_points", 0)
 
-        # Build starting XI
-        gks = [p for p in squad_players if p.position == 1]
-        outfield = sorted([p for p in squad_players if p.position != 1], key=lambda p: p.ep_next, reverse=True)
-        starting_xi = gks[:1] + outfield[:10]
+        # Starting XI + captain: same MILP/xPts logic as the rest of the app
+        from .optimizer import _select_starting
 
-        # Determine captain
+        _sq = Squad(players=list(squad_players))
+        _select_starting(_sq)
+        starting_xi = _sq.starting
+
         captain_id = int(captain_id_param) if captain_id_param else None
         if captain_id is None and starting_xi:
-            captain_id = max(starting_xi, key=lambda p: p.ep_next).id
+            captain_id = _sq.captain_id
 
-        # Per-player variance model (position-dependent)
-        pos_variance = {1: 0.25, 2: 0.30, 3: 0.35, 4: 0.40}
+        # Skewed per-player distribution: P(plays) × Gamma(mean, CV by position).
+        # FPL scores are zero-inflated and right-skewed — a Gaussian understates hauls.
+        pos_cv = {1: 0.65, 2: 0.80, 3: 0.95, 4: 1.0}
 
         def simulate_gw(xi, cap_id):
-            total = 0
+            total = 0.0
             for p in xi:
-                variance = p.ep_next * pos_variance.get(p.position, 0.35)
-                pts = max(0, random.gauss(p.ep_next, variance))
+                p_play = max(0.05, min(1.0, p.p_avail * (p.p_start + (1 - p.p_start) * 0.4) if p.p_avail else 0.0))
+                if p.xpts <= 0 or random.random() > p_play:
+                    continue
+                mean = p.xpts / p_play
+                cv = pos_cv.get(p.position, 0.9)
+                shape = 1.0 / (cv * cv)
+                pts = random.gammavariate(shape, mean / shape)
                 total += pts * (2 if p.id == cap_id else 1)
             return total
 
@@ -2841,7 +2863,7 @@ def api_rank_simulation(user_id):
             [p for p in players if p.position in (2, 3, 4) and p.selected_by_percent > 0],
             key=lambda p: p.selected_by_percent, reverse=True
         )
-        avg_gw_score = max(sum(p.ep_next * (p.selected_by_percent / 100) for p in eo_players[:50]), 40.0)
+        avg_gw_score = max(sum(p.xpts * (p.selected_by_percent / 100) for p in eo_players[:50]), 40.0)
 
         # Rank sensitivity by rank band
         def sensitivity(rank):
@@ -2907,7 +2929,8 @@ def api_rank_simulation(user_id):
                 "team_name": teams_dict.get(p.team, "???"),
                 "position_name": p.position_name,
                 "ep_next": round(p.ep_next, 2),
-                "ep_contribution": round(p.ep_next * multiplier, 2),
+                "xpts": p.xpts,
+                "ep_contribution": round(p.xpts * multiplier, 2),
                 "is_captain": p.id == captain_id,
                 "eo": round(p.selected_by_percent, 1),
             })
@@ -3084,9 +3107,6 @@ def api_draft_rankings():
     """Draft rankings: best available players ignoring price."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
         # Rostered IDs (sent as comma-separated query param)
@@ -3143,9 +3163,6 @@ def api_draft_waiver_wire():
     """Waiver wire picks: best unrostered players by recent form and upside."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=3)
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
         rostered_raw = request.args.get("rostered", "")
@@ -3159,7 +3176,7 @@ def api_draft_waiver_wire():
         def waiver_score(p):
             form_w = p.form * 0.35
             fixture_w = p.fixture_difficulty * 0.25
-            ep_w = p.ep_next * 0.20
+            ep_w = p.xpts * 0.20
             xgi_w = (p.xG + p.xA) * 0.10
             mins_w = (p.projected_minutes / 90.0) * 0.10
             return form_w + fixture_w + ep_w + xgi_w + mins_w
@@ -3219,9 +3236,6 @@ def api_draft_my_roster():
             return jsonify({"error": "Provide 1-15 player IDs"}), 400
 
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
         player_map = {p.id: p for p in players}
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
@@ -3519,9 +3533,6 @@ def api_predictions_snapshot():
     try:
         data = request.get_json(silent=True) or {}
         players, teams, gameweeks, fixtures = _get_cached_data()
-        score_players(players, fixtures, gameweeks, teams, lookahead=5)
-        compute_rotation_risk(players)
-        compute_projected_minutes(players, gameweeks)
 
         gw = data.get("gw")
         if not gw:
@@ -3530,10 +3541,10 @@ def api_predictions_snapshot():
                 return jsonify({"error": "No active GW"}), 400
             gw = current_gw.id
 
-        # Optimal squad → captain = highest expected_points among starting XI
+        # Optimal squad → captain chosen by the MILP on next-GW xPts (fixes K1)
         squad = select_squad(players)
-        starting = sorted(squad.starting, key=lambda p: -p.expected_points if hasattr(p, "expected_points") else -p.composite_score)
-        captain = starting[0] if starting else None
+        starting = sorted(squad.starting, key=lambda p: -p.xpts)
+        captain = next((p for p in starting if p.id == squad.captain_id), starting[0] if starting else None)
 
         # Differential pick: highest scoring player with <10% ownership in optimal squad
         diff = next((p for p in starting if (p.selected_by_percent or 0) < 10), None)
@@ -3545,7 +3556,8 @@ def api_predictions_snapshot():
             try:
                 user_players, _bank = load_user_team(int(user_id), players, gameweeks)
                 from .transfers import suggest_transfers as _st
-                suggestions = _st(user_players, players, max_transfers=1)
+                suggestions = _st(Squad(players=user_players), players,
+                                  budget=sum(p.sell_value for p in user_players) + _bank, max_suggestions=1)
                 if suggestions:
                     s = suggestions[0]
                     top_transfer = {
@@ -3563,7 +3575,7 @@ def api_predictions_snapshot():
             gw=gw,
             captain_id=captain.id if captain else None,
             captain_name=captain.name if captain else None,
-            captain_expected=round(getattr(captain, "expected_points", captain.composite_score) if captain else 0, 2),
+            captain_expected=round(captain.xpts if captain else 0, 2),
             top_transfer=top_transfer,
             optimal_squad_ids=[p.id for p in squad.players],
             differential_pick_id=diff.id if diff else None,
@@ -3676,7 +3688,6 @@ def api_lineup_predictor():
     """Return starting probability for all players, optionally filtered by team."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        compute_rotation_risk(players)
         team_filter = request.args.get("team", type=int)
 
         finished_gws = max(sum(1 for gw in gameweeks if gw.finished), 1)

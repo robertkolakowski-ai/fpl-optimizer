@@ -1,6 +1,14 @@
 from __future__ import annotations
 
+import os
+import tempfile
+
 import pytest
+
+# Offline by default: every FPL call in tests goes to the mock API built from
+# real 2026/27 data (tests/fixtures/fpl). Set before any app module is imported.
+os.environ.setdefault("FPL_MOCK", "1")
+os.environ.setdefault("FPL_DATA_DIR", tempfile.mkdtemp(prefix="fpl-test-data-"))
 
 from fpl_optimizer.models import Fixture, Gameweek, Player, Squad, Team
 

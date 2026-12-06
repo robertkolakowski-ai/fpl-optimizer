@@ -1,15 +1,7 @@
-"""Multi-gameweek transfer planner and chip optimizer.
-
-Uses a greedy rolling-horizon approach:
-For each GW in the planning window, re-score players for that specific GW,
-then find the best single transfer considering free transfers and hit costs.
-"""
+"""Multi-gameweek transfer planner (MILP, see planner.py) and chip advice."""
 
 from __future__ import annotations
 
-from copy import deepcopy
-
-from .analyzer import score_players
 from .models import Fixture, Gameweek, Player
 
 
@@ -28,162 +20,21 @@ def plan_transfers(
     risk_profile: str = "balanced",
     uncertainty_map: dict[int, dict] | None = None,
 ) -> list[dict]:
-    """Plan transfers across multiple gameweeks using greedy approach.
+    """Multi-GW transfer plan — thin wrapper around the MILP in ``planner.py``.
 
-    Args:
-        risk_profile: "safe" | "balanced" | "aggressive"
-            - safe:       never take a hit (forces hold when ft = 0). Higher
-                          threshold (1.5 xPts) for taking even free transfers.
-            - balanced:   default behavior — 0.5 xPts threshold, accepts hits
-                          when net gain is positive.
-            - aggressive: accepts hits eagerly (-4 ok if gain > 1.0). Lower
-                          threshold (0.2 xPts) for free transfers.
-        uncertainty_map: Optional {player_id: uncertainty_dict} from
-            uncertainty.estimate_player_uncertainty(). When provided, gain is
-            computed in real EP units (mean of fixture-weighted bootstrap)
-            instead of composite_score deltas — far more accurate for
-            hit-vs-no-hit decisions.
+    Plans transfers, FT banking, hits, XI and captain jointly over ``horizon``
+    GWs using xPts per GW. ``fixtures``/``teams``/``uncertainty_map`` are kept
+    for API compatibility; xPts already encodes fixtures and uncertainty.
 
-    Returns a list of dicts, one per GW in the horizon.
+    Returns one dict per GW (see ``planner.plan_to_rows``).
     """
-    if risk_profile == "safe":
-        free_threshold = 1.5
-        allow_hits = False
-    elif risk_profile == "aggressive":
-        free_threshold = 0.2
-        allow_hits = True
-        hit_threshold_extra = 1.0  # net gain after -4 hit must still beat this
-    else:  # balanced
-        free_threshold = 0.5
-        allow_hits = True
-        hit_threshold_extra = 0.5
-    current_squad_ids = [p.id for p in squad_players]
-    current_bank = bank
-    ft = free_transfers
+    del fixtures, teams, uncertainty_map
+    from .planner import PlanInput, plan_to_rows
 
-    current_gw = next((gw for gw in gameweeks if gw.is_next), None)
-    if current_gw is None:
-        current_gw = next((gw for gw in gameweeks if gw.is_current), None)
-    if current_gw is None:
-        return []
-
-    player_map = {p.id: p for p in all_players}
-    plan = []
-    cumulative = 0.0
-
-    for gw_offset in range(horizon):
-        gw_id = current_gw.id + gw_offset
-        gw_obj = next((g for g in gameweeks if g.id == gw_id), None)
-        if gw_obj is None:
-            break
-
-        # Score players for this specific GW
-        temp_gws = [Gameweek(id=gw_id, name=f"GW{gw_id}", finished=False,
-                             is_current=False, is_next=True)]
-        players_copy = deepcopy(all_players)
-        score_players(players_copy, fixtures, temp_gws, teams, lookahead=1)
-        pm = {p.id: p for p in players_copy}
-
-        # Evaluate current squad xPts
-        squad_xpts = sum(pm[pid].composite_score for pid in current_squad_ids if pid in pm)
-
-        # Find best single transfer
-        best_gain = 0.0
-        best_out_id = None
-        best_in_id = None
-
-        team_counts: dict[int, int] = {}
-        for pid in current_squad_ids:
-            p = player_map.get(pid)
-            if p:
-                team_counts[p.team] = team_counts.get(p.team, 0) + 1
-
-        for out_id in current_squad_ids:
-            out_p = pm.get(out_id) or player_map.get(out_id)
-            if not out_p:
-                continue
-            remaining_budget = current_bank + out_p.sell_value
-
-            for candidate in players_copy:
-                if candidate.id in current_squad_ids:
-                    continue
-                if candidate.position != out_p.position:
-                    continue
-                if candidate.cost > remaining_budget:
-                    continue
-                # Team constraint
-                cand_team_count = team_counts.get(candidate.team, 0)
-                if candidate.team != out_p.team and cand_team_count >= 3:
-                    continue
-
-                # Best practice (when uncertainty_map provided): use real EP
-                # gain from fixture-weighted bootstrap mean. Falls back to
-                # composite_score delta otherwise.
-                if uncertainty_map and candidate.id in uncertainty_map and out_id in uncertainty_map:
-                    gain = (
-                        uncertainty_map[candidate.id].get("mean", 0)
-                        - uncertainty_map[out_id].get("mean", 0)
-                    )
-                else:
-                    gain = candidate.composite_score - (pm.get(out_id) or out_p).composite_score
-                if gain > best_gain:
-                    best_gain = gain
-                    best_out_id = out_id
-                    best_in_id = candidate.id
-
-        # Decide: make transfer or hold — risk-profile-aware
-        hit_cost = 0 if ft > 0 else POINTS_PER_HIT
-        # Safe profile: never take a hit, regardless of gain
-        if hit_cost > 0 and not allow_hits:
-            net_gain = 0
-            best_out_id = None
-            best_in_id = None
-        else:
-            net_gain = best_gain - hit_cost if best_out_id else 0
-
-        # Threshold: free transfers vs. hit-taking decisions
-        threshold = free_threshold if hit_cost == 0 else hit_threshold_extra
-
-        gw_plan: dict = {
-            "gameweek": gw_id,
-            "gameweek_name": gw_obj.name if gw_obj else f"GW{gw_id}",
-            "free_transfers": ft,
-            "squad_xpts": round(squad_xpts, 2),
-        }
-
-        if net_gain > threshold and best_out_id and best_in_id:
-            out_p = player_map.get(best_out_id)
-            in_p = player_map.get(best_in_id)
-            gw_plan["transfer_out"] = {
-                "id": out_p.id, "name": out_p.name,
-                "position_name": out_p.position_name,
-                "cost": out_p.cost,
-            } if out_p else None
-            gw_plan["transfer_in"] = {
-                "id": in_p.id, "name": in_p.name,
-                "position_name": in_p.position_name,
-                "cost": in_p.cost,
-            } if in_p else None
-            gw_plan["hit_cost"] = hit_cost
-            gw_plan["expected_points_gain"] = round(net_gain, 2)
-
-            # Apply transfer
-            current_squad_ids = [pid for pid in current_squad_ids if pid != best_out_id]
-            current_squad_ids.append(best_in_id)
-            current_bank = current_bank + out_p.sell_value - in_p.cost
-            ft = min(max(ft - 1, 0) + 1, 5)
-        else:
-            gw_plan["transfer_out"] = None
-            gw_plan["transfer_in"] = None
-            gw_plan["hit_cost"] = 0
-            gw_plan["expected_points_gain"] = 0
-            ft = min(ft + 1, 5)
-
-        cumulative += gw_plan["expected_points_gain"]
-        gw_plan["cumulative_gain"] = round(cumulative, 2)
-        plan.append(gw_plan)
-
-    return plan
+    return plan_to_rows(PlanInput(
+        squad=squad_players, players=all_players, gameweeks=gameweeks, bank=bank,
+        free_transfers=free_transfers, horizon=horizon, risk_profile=risk_profile,
+    ))
 
 
 def recommend_chips(
@@ -272,7 +123,7 @@ def recommend_chips(
         return exposure
 
     # ===== Identify starting XI and bench =====
-    sorted_squad = sorted(squad_players, key=lambda p: p.ep_next, reverse=True)
+    sorted_squad = sorted(squad_players, key=lambda p: p.xpts, reverse=True)
     gks = [p for p in sorted_squad if p.position == 1]
     outfield = [p for p in sorted_squad if p.position != 1]
     starting_xi = gks[:1] + outfield[:10]
@@ -330,7 +181,7 @@ def recommend_chips(
             score -= len(bench_rotation_risk) * 3
 
         # Bench expected points
-        bench_ep = sum(p.ep_next * availability_weight(p) for p in bench_players
+        bench_ep = sum(p.xpts * availability_weight(p) for p in bench_players
                        if tf.get(p.team, 0) >= 1)
         score += bench_ep * 2
 
@@ -413,7 +264,7 @@ def recommend_chips(
             warnings = []
 
             # Ceiling score: ep_next * fixtures, weighted by form and xGI
-            ceiling = p.ep_next * n_fixtures
+            ceiling = p.xpts * n_fixtures
             # Boost for high xGI (attacking ceiling)
             ceiling += (p.xG + p.xA) * 0.5 * n_fixtures
             # Boost for form
@@ -463,7 +314,7 @@ def recommend_chips(
 
             if ceiling > best_tc["score"]:
                 tc_advice = list(advice)
-                tc_advice.append(f"xPts ceiling: {ceiling:.1f} (base EP: {p.ep_next:.1f})")
+                tc_advice.append(f"xPts ceiling: {ceiling:.1f} (base EP: {p.xpts:.1f})")
                 confidence = "high" if n_fixtures >= 2 and avg_p_diff <= 2.5 else \
                              "medium" if n_fixtures >= 2 or (p.form >= 6 and avg_p_diff <= 3) else "low"
 
@@ -480,15 +331,15 @@ def recommend_chips(
         # Fallback
         fit_squad = [player_map[pid] for pid in squad_ids
                      if pid in player_map and is_available(player_map[pid]) and has_reliable_minutes(player_map[pid])]
-        top = max(fit_squad, key=lambda p: p.ep_next, default=None)
+        top = max(fit_squad, key=lambda p: p.xpts, default=None)
         if top:
             best_tc = {
-                "gw": current_gw.id, "score": round(top.ep_next * 2, 1),
+                "gw": current_gw.id, "score": round(top.xpts * 2, 1),
                 "player": top.name,
                 "reason": f"{top.name} highest xPts (no DGW found in window)",
                 "confidence": "low",
                 "advice": ["No DGW found — consider holding TC for a future double gameweek",
-                           f"{top.name} has the highest expected points ({top.ep_next:.1f}) in your squad"],
+                           f"{top.name} has the highest expected points ({top.xpts:.1f}) in your squad"],
                 "warnings": ["Using TC on a single GW is suboptimal — DGW doubles the value"],
             }
     results["triple_captain"] = best_tc

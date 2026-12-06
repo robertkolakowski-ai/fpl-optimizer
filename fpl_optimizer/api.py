@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import os
 
 import httpx
@@ -53,6 +54,11 @@ def parse_teams(data: dict) -> dict[int, Team]:
             name=t["name"],
             short_name=t["short_name"],
             code=t.get("code", 0),
+            strength=t.get("strength") or 3,
+            strength_attack_home=t.get("strength_attack_home") or 0,
+            strength_attack_away=t.get("strength_attack_away") or 0,
+            strength_defence_home=t.get("strength_defence_home") or 0,
+            strength_defence_away=t.get("strength_defence_away") or 0,
         )
     return teams
 
@@ -65,6 +71,7 @@ def parse_gameweeks(data: dict) -> list[Gameweek]:
             finished=gw["finished"],
             is_current=gw["is_current"],
             is_next=gw["is_next"],
+            deadline_time=gw.get("deadline_time"),
         )
         for gw in data["events"]
     ]
@@ -127,6 +134,11 @@ def parse_players(data: dict) -> list[Player]:
             penalties_order=e.get("penalties_order", 0),
             direct_freekicks_order=e.get("direct_freekicks_order", 0),
             corners_order=e.get("corners_and_indirect_freekicks_order", 0),
+            status=e.get("status") or "a",
+            defensive_contribution=float(e.get("defensive_contribution") or 0),
+            defensive_contribution_per_90=float(e.get("defensive_contribution_per_90") or 0),
+            saves_per_90=float(e.get("saves_per_90") or 0),
+            team_code=e.get("team_code") or 0,
         )
         players.append(p)
     return players
@@ -216,7 +228,8 @@ def load_user_team(
     for pick in picks_data.get("picks", []):
         pid = pick["element"]
         if pid in player_map:
-            p = player_map[pid]
+            # Copy: Player objects are shared across requests/users — never mutate them.
+            p = copy.copy(player_map[pid])
             # FPL API returns selling_price in tenths of millions
             sp = pick.get("selling_price")
             if sp is not None:
@@ -226,15 +239,85 @@ def load_user_team(
     return squad_players, bank
 
 
-def load_data() -> tuple[list[Player], dict[int, Team], list[Gameweek], list[Fixture], list[dict]]:
+MAX_FREE_TRANSFERS = 5
+
+
+def estimate_free_transfers(history: dict) -> int:
+    """Free transfers available for the next deadline, replayed from entry history.
+
+    Rules (2024/25+): +1 FT per GW, max 5 banked; transfers made in the GW the
+    manager joined are free; Wildcard / Free Hit weeks neither consume nor
+    reset banked FTs. FPL does not expose this number publicly.
+    """
+    rows = sorted(history.get("current", []) or [], key=lambda h: h.get("event", 0))
+    if not rows:
+        return 1
+    chip_at = {c.get("event"): c.get("name") for c in history.get("chips", []) or []}
+    ft = 0
+    for i, h in enumerate(rows):
+        made = int(h.get("event_transfers") or 0)
+        if i == 0:
+            ft = 1
+            continue
+        if chip_at.get(h.get("event")) in ("wildcard", "freehit"):
+            ft = min(MAX_FREE_TRANSFERS, ft + 1)
+            continue
+        ft = min(MAX_FREE_TRANSFERS, max(ft - made, 0) + 1)
+    return max(1, ft)
+
+
+def fetch_recent_minutes(client: httpx.Client, gameweeks: list[int]) -> dict[int, tuple[list[int], list[int]]]:
+    """Per-player (minutes, starts) for the given finished GWs, oldest → newest.
+
+    One /event/{gw}/live call per GW (cheap). Used by the xPts minutes model.
+    """
+    out: dict[int, tuple[list[int], list[int]]] = {}
+    for i, gw in enumerate(gameweeks):
+        try:
+            live = fetch_live_gameweek(client, gw)
+        except httpx.HTTPError:
+            continue
+        for el in live.get("elements", []):
+            st = el.get("stats") or {}
+            mins, starts = out.setdefault(el["id"], ([0] * len(gameweeks), [0] * len(gameweeks)))
+            mins[i] = int(st.get("minutes") or 0)
+            starts[i] = int(st.get("starts") if st.get("starts") is not None else (1 if mins[i] >= 60 else 0))
+    return out
+
+
+RECENT_GWS = 6
+XPTS_HORIZON = 6
+
+
+def load_data(with_xpts: bool = True) -> tuple[list[Player], dict[int, Team], list[Gameweek], list[Fixture], list[dict]]:
+    """Fetch and parse everything; by default also runs the xPts engine.
+
+    xPts is computed once per data load (not per request) so concurrent
+    requests never race on the shared Player objects.
+    """
     with make_client() as client:
         bootstrap = fetch_bootstrap(client)
         raw_fixtures = fetch_fixtures(client)
+        gameweeks = parse_gameweeks(bootstrap)
+        recent: dict[int, tuple[list[int], list[int]]] = {}
+        if with_xpts:
+            finished = [g.id for g in gameweeks if g.finished][-RECENT_GWS:]
+            try:
+                recent = fetch_recent_minutes(client, finished)
+            except httpx.HTTPError:  # pragma: no cover - network
+                recent = {}
 
     teams = parse_teams(bootstrap)
-    gameweeks = parse_gameweeks(bootstrap)
     players = parse_players(bootstrap)
     fixtures = parse_fixtures(raw_fixtures)
     chip_windows = bootstrap.get("chips", [])
+
+    if with_xpts:
+        for p in players:
+            mins, starts = recent.get(p.id, ([], []))
+            p.recent_minutes, p.recent_starts = list(mins), list(starts)
+        from .xpts import compute_xpts  # local import: xpts depends on models only
+
+        compute_xpts(players, fixtures, gameweeks, teams, horizon=XPTS_HORIZON)
 
     return players, teams, gameweeks, fixtures, chip_windows

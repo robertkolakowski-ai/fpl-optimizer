@@ -193,14 +193,19 @@ def score_players(
 
         weights = POSITION_WEIGHTS[pos]
 
+        # Per-90 rates (shrunk toward 0 for low minutes) instead of season
+        # totals — totals reward minutes played, not quality (K3).
+        def p90(v: float, p: Player) -> float:
+            return 90.0 * float(v) / (p.minutes + 270.0)
+
         raw_stats = [
             [p.form for p in group],
             [p.points_per_game for p in group],
-            [p.xG for p in group],
-            [p.xA for p in group],
-            [float(p.clean_sheets) for p in group],
-            [float(p.bonus) for p in group],
-            [p.ict_index for p in group],
+            [p90(p.xG, p) for p in group],
+            [p90(p.xA, p) for p in group],
+            [p90(p.clean_sheets, p) for p in group],
+            [p90(p.bonus, p) for p in group],
+            [p90(p.ict_index, p) for p in group],
             [p.fixture_difficulty for p in group],
         ]
 

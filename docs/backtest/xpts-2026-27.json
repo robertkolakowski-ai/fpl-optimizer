@@ -1,0 +1,142 @@
+{
+  "n": 2553,
+  "gws": "5-10",
+  "metrics": {
+    "model": {
+      "mae": 1.724,
+      "rmse": 2.555,
+      "pearson": 0.424,
+      "spearman": 0.505,
+      "bias": -0.092,
+      "top11_avg_pts": 4.73
+    },
+    "form": {
+      "pearson": 0.351,
+      "spearman": 0.46,
+      "top11_avg_pts": 4.33
+    },
+    "points_per_game": {
+      "pearson": 0.287,
+      "spearman": 0.39,
+      "top11_avg_pts": 4.2
+    }
+  },
+  "captain": {
+    "model": {
+      "avg_pts": 7.5,
+      "total": 45
+    },
+    "form": {
+      "avg_pts": 4.5,
+      "total": 27
+    },
+    "points_per_game": {
+      "avg_pts": 2.83,
+      "total": 17
+    },
+    "most_selected": {
+      "avg_pts": 6.17,
+      "total": 37
+    },
+    "best_possible": {
+      "avg_pts": 14.0,
+      "total": 84
+    },
+    "old_composite": {
+      "avg_pts": 6.83,
+      "total": 41
+    }
+  },
+  "per_gw": [
+    {
+      "gw": 5,
+      "model": "Erling Haaland 6",
+      "form": "Erling Haaland 6",
+      "points_per_game": "Erling Haaland 6",
+      "most_selected": "Erling Haaland 6",
+      "best_possible": "Antoine Semenyo 17",
+      "old_composite": "Erling Haaland 6"
+    },
+    {
+      "gw": 6,
+      "model": "Bryan Mbeumo 8",
+      "form": "Pascal Groß 6",
+      "points_per_game": "Pascal Groß 6",
+      "most_selected": "Erling Haaland 6",
+      "best_possible": "Maxim De Cuyper 15",
+      "old_composite": "Erling Haaland 6"
+    },
+    {
+      "gw": 7,
+      "model": "Erling Haaland 13",
+      "form": "Pascal Groß 5",
+      "points_per_game": "João Pedro Junqueira de Jesus 2",
+      "most_selected": "Erling Haaland 13",
+      "best_possible": "Erling Haaland 13",
+      "old_composite": "Erling Haaland 13"
+    },
+    {
+      "gw": 8,
+      "model": "Erling Haaland 8",
+      "form": "Pascal Groß 0",
+      "points_per_game": "Maxim De Cuyper 1",
+      "most_selected": "Erling Haaland 8",
+      "best_possible": "Gabriel dos Santos Magalhães 17",
+      "old_composite": "Erling Haaland 8"
+    },
+    {
+      "gw": 9,
+      "model": "Erling Haaland 2",
+      "form": "Erling Haaland 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Bart Verbruggen 11",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 10,
+      "model": "Gabriel dos Santos Magalhães 8",
+      "form": "Ezri Konsa Ngoyo 8",
+      "points_per_game": "João Pedro Junqueira de Jesus 0",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Nicolas Jackson 11",
+      "old_composite": "Maxim De Cuyper 6"
+    }
+  ],
+  "fair_vs_fpl": {
+    "rows": [
+      {
+        "target_gw": 4,
+        "n": 364,
+        "model_r": 0.369,
+        "fpl_xp_r": 0.406,
+        "model_mae": 2.093,
+        "fpl_xp_mae": 2.047
+      },
+      {
+        "target_gw": 5,
+        "n": 387,
+        "model_r": 0.402,
+        "fpl_xp_r": 0.395,
+        "model_mae": 1.887,
+        "fpl_xp_mae": 1.887
+      },
+      {
+        "target_gw": 6,
+        "n": 406,
+        "model_r": 0.343,
+        "fpl_xp_r": 0.351,
+        "model_mae": 1.782,
+        "fpl_xp_mae": 1.817
+      },
+      {
+        "target_gw": "avg",
+        "n": 1157,
+        "model_r": 0.371,
+        "fpl_xp_r": 0.384,
+        "model_mae": 1.921,
+        "fpl_xp_mae": 1.917
+      }
+    ]
+  }
+}

@@ -4880,6 +4880,22 @@
 <script>
 const $ = id => document.getElementById(id);
 
+// ---- Sikkerhet: ALL data fra API/bruker som havner i innerHTML skal gjennom escapeHtml() ----
+const _ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
+function escapeHtml(v) { return v == null ? '' : String(v).replace(/[&<>"'`]/g, c => _ESC[c]); }
+const esc = escapeHtml;
+// Tagged template: html`<b>${navn}</b>` escaper alle interpolerte verdier (bruk raw() for trygg markup)
+function raw(s) { return { __raw: String(s) }; }
+function html(strings, ...vals) {
+  return strings.reduce((out, str, i) => {
+    if (i === 0) return str;
+    const v = vals[i - 1];
+    const piece = Array.isArray(v) ? v.map(x => (x && x.__raw != null) ? x.__raw : escapeHtml(x)).join('')
+      : (v && v.__raw != null) ? v.__raw : escapeHtml(v);
+    return out + piece + str;
+  }, '');
+}
+
 // ==================== PHASE 3 — HOME, ONBOARDING, EXPLAINABILITY ====================
 
 // ----- 3-step onboarding wizard (#14) -----
@@ -5132,7 +5148,7 @@ async function renderHomeBrief() {
   try {
     const [trans, cap, leagues] = await Promise.all([
       fetch(`/api/transfer-suggestions/${AppState.userId}`).then(r => r.ok ? r.json() : null).catch(() => null),
-      fetch(`/api/captain-picks`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`/api/captain-picks?user_id=${encodeURIComponent(AppState.userId)}`).then(r => r.ok ? r.json() : null).catch(() => null),
       fetch(`/api/leagues/${AppState.userId}`).then(r => r.ok ? r.json() : null).catch(() => null),
     ]);
     HomeBriefData = { trans, cap, leagues };
@@ -6601,7 +6617,7 @@ function rankPicksByRisk(picks, risk) {
   // /api/captain-picks shape: ep_next, captain_ev, form, xG, xA, selected_by_percent, cost, composite_score
   return picks.slice().sort((a, b) => {
     const score = (p) => {
-      const xpts = p.ep_next || p.expected_points || p.composite_score || 0;
+      const xpts = p.xpts != null ? p.xpts : (p.expected_points || p.ep_next || 0);
       const form = parseFloat(p.form) || 0;
       const xg = p.xG || p.xg || 0;
       const ownership = parseFloat(p.selected_by_percent || p.ownership || 50);
@@ -7872,6 +7888,12 @@ function explainCaptain(p) {
   // DNA-styrt forklaring: form, kamper, eierskap, risiko — i klartekst
   const isNo = currentLocale === 'no';
   const parts = [];
+
+  // xPts-motoren: de største bidragene i ekte poeng
+  if (Array.isArray(p.why) && p.why.length) {
+    const lbl = p.why.map(w => `${escapeHtml(w.label)} ${w.points >= 0 ? '+' : ''}${Number(w.points).toFixed(1)}`).join(', ');
+    parts.push(isNo ? `<strong>${Number(p.xpts).toFixed(1)} xPts</strong> (${lbl})` : `<strong>${Number(p.xpts).toFixed(1)} xPts</strong> (${lbl})`);
+  }
 
   // Form i klartekst
   const formNum = parseFloat(p.form || 0);

@@ -1,0 +1,442 @@
+{
+  "n": 13897,
+  "gws": "5-38",
+  "metrics": {
+    "model": {
+      "mae": 1.778,
+      "rmse": 2.658,
+      "pearson": 0.41,
+      "spearman": 0.496,
+      "bias": -0.071,
+      "top11_avg_pts": 4.74
+    },
+    "form": {
+      "pearson": 0.319,
+      "spearman": 0.452,
+      "top11_avg_pts": 3.82
+    },
+    "points_per_game": {
+      "pearson": 0.282,
+      "spearman": 0.354,
+      "top11_avg_pts": 3.78
+    }
+  },
+  "captain": {
+    "model": {
+      "avg_pts": 6.5,
+      "total": 221
+    },
+    "form": {
+      "avg_pts": 5.32,
+      "total": 181
+    },
+    "points_per_game": {
+      "avg_pts": 6.0,
+      "total": 204
+    },
+    "most_selected": {
+      "avg_pts": 5.35,
+      "total": 182
+    },
+    "best_possible": {
+      "avg_pts": 14.18,
+      "total": 482
+    },
+    "old_composite": {
+      "avg_pts": 6.35,
+      "total": 216
+    }
+  },
+  "per_gw": [
+    {
+      "gw": 5,
+      "model": "Antoine Semenyo 5",
+      "form": "Erling Haaland 9",
+      "points_per_game": "Erling Haaland 9",
+      "most_selected": "João Pedro Junqueira de Jesus 2",
+      "best_possible": "Bruno Borges Fernandes 10",
+      "old_composite": "Erling Haaland 9"
+    },
+    {
+      "gw": 6,
+      "model": "Erling Haaland 16",
+      "form": "Marcos Senesi Barón 7",
+      "points_per_game": "Erling Haaland 16",
+      "most_selected": "João Pedro Junqueira de Jesus 2",
+      "best_possible": "Erling Haaland 16",
+      "old_composite": "Erling Haaland 16"
+    },
+    {
+      "gw": 7,
+      "model": "Erling Haaland 8",
+      "form": "Erling Haaland 8",
+      "points_per_game": "Erling Haaland 8",
+      "most_selected": "João Pedro Junqueira de Jesus 2",
+      "best_possible": "Antoine Semenyo 18",
+      "old_composite": "Erling Haaland 8"
+    },
+    {
+      "gw": 8,
+      "model": "Erling Haaland 13",
+      "form": "Erling Haaland 13",
+      "points_per_game": "Erling Haaland 13",
+      "most_selected": "Erling Haaland 13",
+      "best_possible": "Erling Haaland 13",
+      "old_composite": "Erling Haaland 13"
+    },
+    {
+      "gw": 9,
+      "model": "Erling Haaland 2",
+      "form": "Erling Haaland 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Micky van de Ven 23",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 10,
+      "model": "Erling Haaland 13",
+      "form": "Gabriel dos Santos Magalhães 12",
+      "points_per_game": "Erling Haaland 13",
+      "most_selected": "Erling Haaland 13",
+      "best_possible": "Erling Haaland 13",
+      "old_composite": "Erling Haaland 13"
+    },
+    {
+      "gw": 11,
+      "model": "Erling Haaland 4",
+      "form": "Gabriel dos Santos Magalhães 1",
+      "points_per_game": "Erling Haaland 4",
+      "most_selected": "Erling Haaland 4",
+      "best_possible": "Bukayo Saka 12",
+      "old_composite": "Erling Haaland 4"
+    },
+    {
+      "gw": 12,
+      "model": "Erling Haaland 2",
+      "form": "Gabriel dos Santos Magalhães 0",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Daniel Muñoz Mejía 14",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 13,
+      "model": "Erling Haaland 2",
+      "form": "Eberechi Eze 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Igor Thiago Nascimento Rodrigues 13",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 14,
+      "model": "Bruno Borges Fernandes 4",
+      "form": "Igor Thiago Nascimento Rodrigues 1",
+      "points_per_game": "Erling Haaland 14",
+      "most_selected": "Erling Haaland 14",
+      "best_possible": "Erling Haaland 14",
+      "old_composite": "Erling Haaland 14"
+    },
+    {
+      "gw": 15,
+      "model": "Erling Haaland 2",
+      "form": "Phil Foden 12",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Bruno Borges Fernandes 18",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 16,
+      "model": "Bruno Borges Fernandes 13",
+      "form": "Phil Foden 11",
+      "points_per_game": "Erling Haaland 13",
+      "most_selected": "Erling Haaland 13",
+      "best_possible": "Erling Haaland 13",
+      "old_composite": "Erling Haaland 13"
+    },
+    {
+      "gw": 17,
+      "model": "Erling Haaland 16",
+      "form": "Phil Foden 3",
+      "points_per_game": "Erling Haaland 16",
+      "most_selected": "Erling Haaland 16",
+      "best_possible": "Erling Haaland 16",
+      "old_composite": "Erling Haaland 16"
+    },
+    {
+      "gw": 18,
+      "model": "Erling Haaland 2",
+      "form": "Erling Haaland 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Martin Dúbravka 11",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 19,
+      "model": "Erling Haaland 2",
+      "form": "Hugo Ekitiké 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Gabriel dos Santos Magalhães 15",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 20,
+      "model": "Erling Haaland 2",
+      "form": "Erling Haaland 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Igor Thiago Nascimento Rodrigues 17",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 21,
+      "model": "Erling Haaland 6",
+      "form": "Declan Rice 3",
+      "points_per_game": "Erling Haaland 6",
+      "most_selected": "Erling Haaland 6",
+      "best_possible": "Igor Thiago Nascimento Rodrigues 12",
+      "old_composite": "Erling Haaland 6"
+    },
+    {
+      "gw": 22,
+      "model": "Erling Haaland 2",
+      "form": "Igor Thiago Nascimento Rodrigues 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Robert Lynch Sánchez 11",
+      "old_composite": "Gabriel dos Santos Magalhães 8"
+    },
+    {
+      "gw": 23,
+      "model": "Erling Haaland 1",
+      "form": "Gabriel dos Santos Magalhães 1",
+      "points_per_game": "Erling Haaland 1",
+      "most_selected": "Erling Haaland 1",
+      "best_possible": "João Pedro Junqueira de Jesus 12",
+      "old_composite": "Robert Lynch Sánchez 3"
+    },
+    {
+      "gw": 24,
+      "model": "Enzo Fernández 8",
+      "form": "Igor Thiago Nascimento Rodrigues 2",
+      "points_per_game": "Erling Haaland 5",
+      "most_selected": "Erling Haaland 5",
+      "best_possible": "Hugo Ekitiké 13",
+      "old_composite": "Robert Lynch Sánchez 2"
+    },
+    {
+      "gw": 25,
+      "model": "Gabriel dos Santos Magalhães 6",
+      "form": "Bruno Borges Fernandes 10",
+      "points_per_game": "Gabriel dos Santos Magalhães 6",
+      "most_selected": "Erling Haaland 11",
+      "best_possible": "Erling Haaland 11",
+      "old_composite": "Jordan Pickford 2"
+    },
+    {
+      "gw": 26,
+      "model": "Gabriel dos Santos Magalhães 7",
+      "form": "João Pedro Junqueira de Jesus 10",
+      "points_per_game": "Erling Haaland 5",
+      "most_selected": "Erling Haaland 5",
+      "best_possible": "Virgil van Dijk 17",
+      "old_composite": "Erling Haaland 5"
+    },
+    {
+      "gw": 27,
+      "model": "Enzo Fernández 2",
+      "form": "João Pedro Junqueira de Jesus 7",
+      "points_per_game": "Erling Haaland 6",
+      "most_selected": "Erling Haaland 6",
+      "best_possible": "Viktor Gyökeres 13",
+      "old_composite": "Erling Haaland 6"
+    },
+    {
+      "gw": 28,
+      "model": "Bruno Borges Fernandes 13",
+      "form": "Cole Palmer 1",
+      "points_per_game": "Erling Haaland 0",
+      "most_selected": "Erling Haaland 0",
+      "best_possible": "Hugo Ekitiké 15",
+      "old_composite": "Erling Haaland 0"
+    },
+    {
+      "gw": 29,
+      "model": "Bruno Borges Fernandes 8",
+      "form": "Cole Palmer 9",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "João Pedro Junqueira de Jesus 19",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 30,
+      "model": "Bruno Borges Fernandes 10",
+      "form": "João Pedro Junqueira de Jesus 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "William Saliba 11",
+      "old_composite": "Bruno Borges Fernandes 10"
+    },
+    {
+      "gw": 31,
+      "model": "Bruno Borges Fernandes 13",
+      "form": "Bruno Borges Fernandes 13",
+      "points_per_game": "Bruno Borges Fernandes 13",
+      "most_selected": "João Pedro Junqueira de Jesus 2",
+      "best_possible": "Bruno Borges Fernandes 13",
+      "old_composite": "Bruno Borges Fernandes 13"
+    },
+    {
+      "gw": 32,
+      "model": "Bruno Borges Fernandes 4",
+      "form": "Bruno Borges Fernandes 4",
+      "points_per_game": "Gabriel dos Santos Magalhães 4",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Marc Guéhi 15",
+      "old_composite": "Bruno Borges Fernandes 4"
+    },
+    {
+      "gw": 33,
+      "model": "Dominic Calvert-Lewin 8",
+      "form": "Bruno Borges Fernandes 6",
+      "points_per_game": "Gabriel dos Santos Magalhães 0",
+      "most_selected": "Erling Haaland 13",
+      "best_possible": "Erling Haaland 13",
+      "old_composite": "Bruno Borges Fernandes 6"
+    },
+    {
+      "gw": 34,
+      "model": "Bruno Borges Fernandes 5",
+      "form": "Bruno Borges Fernandes 5",
+      "points_per_game": "Bruno Borges Fernandes 5",
+      "most_selected": "Bruno Borges Fernandes 5",
+      "best_possible": "Morgan Gibbs-White 13",
+      "old_composite": "Bruno Borges Fernandes 5"
+    },
+    {
+      "gw": 35,
+      "model": "Bruno Borges Fernandes 5",
+      "form": "Morgan Gibbs-White 4",
+      "points_per_game": "Erling Haaland 7",
+      "most_selected": "Erling Haaland 7",
+      "best_possible": "Marcos Senesi Barón 14",
+      "old_composite": "Erling Haaland 7"
+    },
+    {
+      "gw": 36,
+      "model": "Erling Haaland 11",
+      "form": "Rayan Cherki 5",
+      "points_per_game": "Erling Haaland 11",
+      "most_selected": "Erling Haaland 11",
+      "best_possible": "Marc Guéhi 15",
+      "old_composite": "Erling Haaland 11"
+    },
+    {
+      "gw": 37,
+      "model": "Gabriel dos Santos Magalhães 6",
+      "form": "Erling Haaland 9",
+      "points_per_game": "Erling Haaland 9",
+      "most_selected": "Erling Haaland 9",
+      "best_possible": "Ollie Watkins 15",
+      "old_composite": "Gabriel dos Santos Magalhães 6"
+    },
+    {
+      "gw": 38,
+      "model": "Erling Haaland 0",
+      "form": "Gabriel dos Santos Magalhães 1",
+      "points_per_game": "Erling Haaland 0",
+      "most_selected": "Erling Haaland 0",
+      "best_possible": "Bruno Borges Fernandes 14",
+      "old_composite": "Erling Haaland 0"
+    }
+  ],
+  "fair_vs_fpl": {
+    "rows": [
+      {
+        "target_gw": 3,
+        "n": 299,
+        "model_r": 0.166,
+        "fpl_xp_r": 0.166,
+        "model_mae": 2.344,
+        "fpl_xp_mae": 2.565
+      },
+      {
+        "target_gw": 25,
+        "n": 426,
+        "model_r": 0.392,
+        "fpl_xp_r": 0.413,
+        "model_mae": 1.706,
+        "fpl_xp_mae": 1.662
+      },
+      {
+        "target_gw": 30,
+        "n": 412,
+        "model_r": 0.418,
+        "fpl_xp_r": 0.308,
+        "model_mae": 1.779,
+        "fpl_xp_mae": 1.932
+      },
+      {
+        "target_gw": 4,
+        "n": 349,
+        "model_r": 0.38,
+        "fpl_xp_r": 0.354,
+        "model_mae": 2.023,
+        "fpl_xp_mae": 2.148
+      },
+      {
+        "target_gw": 5,
+        "n": 370,
+        "model_r": 0.313,
+        "fpl_xp_r": 0.308,
+        "model_mae": 1.877,
+        "fpl_xp_mae": 1.951
+      },
+      {
+        "target_gw": 6,
+        "n": 402,
+        "model_r": 0.361,
+        "fpl_xp_r": 0.356,
+        "model_mae": 1.779,
+        "fpl_xp_mae": 1.821
+      },
+      {
+        "target_gw": 7,
+        "n": 414,
+        "model_r": 0.384,
+        "fpl_xp_r": 0.336,
+        "model_mae": 1.735,
+        "fpl_xp_mae": 1.848
+      },
+      {
+        "target_gw": 9,
+        "n": 421,
+        "model_r": 0.359,
+        "fpl_xp_r": 0.323,
+        "model_mae": 1.773,
+        "fpl_xp_mae": 1.851
+      },
+      {
+        "target_gw": 10,
+        "n": 419,
+        "model_r": 0.515,
+        "fpl_xp_r": 0.378,
+        "model_mae": 1.66,
+        "fpl_xp_mae": 1.877
+      },
+      {
+        "target_gw": "avg",
+        "n": 3512,
+        "model_r": 0.365,
+        "fpl_xp_r": 0.327,
+        "model_mae": 1.853,
+        "fpl_xp_mae": 1.962
+      }
+    ]
+  }
+}

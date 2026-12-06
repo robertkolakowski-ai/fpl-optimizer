@@ -9,6 +9,11 @@ class Team:
     name: str
     short_name: str
     code: int = 0
+    strength: int = 3
+    strength_attack_home: int = 0
+    strength_attack_away: int = 0
+    strength_defence_home: int = 0
+    strength_defence_away: int = 0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -39,6 +44,7 @@ class Gameweek:
     finished: bool
     is_current: bool
     is_next: bool
+    deadline_time: str | None = None
 
 
 @dataclass
@@ -97,6 +103,24 @@ class Player:
     rotation_risk: float = 0.0
     projected_minutes: float = 0.0
     selling_price: float = 0.0  # FPL selling price (0 = not set, use cost)
+    status: str = "a"  # a=available d=doubtful i=injured s=suspended n=not in squad u=unavailable
+    defensive_contribution: float = 0.0
+    defensive_contribution_per_90: float = 0.0
+    saves_per_90: float = 0.0
+    team_code: int = 0
+    # Recent per-GW minutes/starts (oldest → newest), from /event/{gw}/live
+    recent_minutes: list = field(default_factory=list)
+    recent_starts: list = field(default_factory=list)
+    # ---- xPts engine output (xpts.py) — the ONLY numbers to compare across positions
+    xpts: float = 0.0               # next GW expected points (blended with ep_next)
+    xpts_model: float = 0.0         # next GW, pure model
+    xpts_horizon: float = 0.0       # sum over the horizon
+    xpts_by_gw: dict = field(default_factory=dict)
+    xpts_breakdown: dict = field(default_factory=dict)
+    xpts_fixtures: list = field(default_factory=list)
+    xmins: float = 0.0
+    p_start: float = 0.0
+    p_avail: float = 1.0
     # Per-component score breakdown (form, ppg, xG, xA, clean_sheets, bonus, ict, fixture_ease)
     # Each entry: {"label": str, "raw": float, "normalized": float, "weight": float, "contribution": float}
     score_breakdown: list = field(default_factory=list)
@@ -122,6 +146,8 @@ class Squad:
     starting: list[Player] = field(default_factory=list)
     bench: list[Player] = field(default_factory=list)
     budget_remaining: float = 0.0
+    captain_id: int | None = None
+    vice_captain_id: int | None = None
 
     @property
     def total_cost(self) -> float:
@@ -134,4 +160,8 @@ class Squad:
             "total_cost": round(self.total_cost, 1),
             "budget_remaining": round(self.budget_remaining, 1),
             "total_score": round(sum(p.composite_score for p in self.players), 3),
+            "xpts_starting": round(sum(p.xpts for p in self.starting), 2),
+            "xpts_horizon_starting": round(sum(p.xpts_horizon for p in self.starting), 2),
+            "captain_id": self.captain_id,
+            "vice_captain_id": self.vice_captain_id,
         }

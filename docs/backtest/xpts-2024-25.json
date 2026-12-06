@@ -1,0 +1,358 @@
+{
+  "n": 14135,
+  "gws": "5-38",
+  "metrics": {
+    "model": {
+      "mae": 1.627,
+      "rmse": 2.521,
+      "pearson": 0.443,
+      "spearman": 0.505,
+      "bias": -0.071,
+      "top11_avg_pts": 5.7
+    },
+    "form": {
+      "pearson": 0.349,
+      "spearman": 0.473,
+      "top11_avg_pts": 4.44
+    },
+    "points_per_game": {
+      "pearson": 0.333,
+      "spearman": 0.395,
+      "top11_avg_pts": 4.61
+    }
+  },
+  "captain": {
+    "model": {
+      "avg_pts": 7.26,
+      "total": 247
+    },
+    "form": {
+      "avg_pts": 5.68,
+      "total": 193
+    },
+    "points_per_game": {
+      "avg_pts": 8.44,
+      "total": 287
+    },
+    "most_selected": {
+      "avg_pts": 7.12,
+      "total": 242
+    },
+    "best_possible": {
+      "avg_pts": 15.35,
+      "total": 522
+    },
+    "old_composite": {
+      "avg_pts": 6.85,
+      "total": 233
+    }
+  },
+  "per_gw": [
+    {
+      "gw": 5,
+      "model": "Erling Haaland 9",
+      "form": "Erling Haaland 9",
+      "points_per_game": "Erling Haaland 9",
+      "most_selected": "Erling Haaland 9",
+      "best_possible": "Luis Díaz 16",
+      "old_composite": "David Raya Martin 4"
+    },
+    {
+      "gw": 6,
+      "model": "Erling Haaland 2",
+      "form": "Erling Haaland 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Cole Palmer 25",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 7,
+      "model": "Erling Haaland 2",
+      "form": "Cole Palmer 6",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Bukayo Saka 16",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 8,
+      "model": "Erling Haaland 2",
+      "form": "Cole Palmer 2",
+      "points_per_game": "Erling Haaland 2",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Mohamed Salah 12",
+      "old_composite": "Erling Haaland 2"
+    },
+    {
+      "gw": 9,
+      "model": "Erling Haaland 6",
+      "form": "Cole Palmer 10",
+      "points_per_game": "Mohamed Salah 10",
+      "most_selected": "Erling Haaland 6",
+      "best_possible": "Bryan Mbeumo 15",
+      "old_composite": "Trent Alexander-Arnold 1"
+    },
+    {
+      "gw": 10,
+      "model": "Mohamed Salah 9",
+      "form": "Cole Palmer 3",
+      "points_per_game": "Mohamed Salah 9",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Mohamed Salah 9",
+      "old_composite": "Cole Palmer 3"
+    },
+    {
+      "gw": 11,
+      "model": "Erling Haaland 5",
+      "form": "Chris Wood 2",
+      "points_per_game": "Mohamed Salah 14",
+      "most_selected": "Erling Haaland 5",
+      "best_possible": "Mohamed Salah 14",
+      "old_composite": "Mohamed Salah 14"
+    },
+    {
+      "gw": 12,
+      "model": "Mohamed Salah 13",
+      "form": "Mohamed Salah 13",
+      "points_per_game": "Mohamed Salah 13",
+      "most_selected": "Erling Haaland 2",
+      "best_possible": "Pedro Porro 14",
+      "old_composite": "Mohamed Salah 13"
+    },
+    {
+      "gw": 13,
+      "model": "Mohamed Salah 13",
+      "form": "Mohamed Salah 13",
+      "points_per_game": "Mohamed Salah 13",
+      "most_selected": "Mohamed Salah 13",
+      "best_possible": "Bukayo Saka 18",
+      "old_composite": "Mohamed Salah 13"
+    },
+    {
+      "gw": 14,
+      "model": "Cole Palmer 7",
+      "form": "Mohamed Salah 18",
+      "points_per_game": "Mohamed Salah 18",
+      "most_selected": "Mohamed Salah 18",
+      "best_possible": "Mohamed Salah 18",
+      "old_composite": "Mohamed Salah 18"
+    },
+    {
+      "gw": 15,
+      "model": "Ollie Watkins 1",
+      "form": "Bukayo Saka 2",
+      "points_per_game": "Bukayo Saka 2",
+      "most_selected": "Cole Palmer 18",
+      "best_possible": "Cole Palmer 18",
+      "old_composite": "Bukayo Saka 2"
+    },
+    {
+      "gw": 16,
+      "model": "Cole Palmer 3",
+      "form": "Mohamed Salah 5",
+      "points_per_game": "Mohamed Salah 5",
+      "most_selected": "Mohamed Salah 5",
+      "best_possible": "Alexander Isak 11",
+      "old_composite": "Mohamed Salah 5"
+    },
+    {
+      "gw": 17,
+      "model": "Cole Palmer 3",
+      "form": "Cole Palmer 3",
+      "points_per_game": "Mohamed Salah 21",
+      "most_selected": "Cole Palmer 3",
+      "best_possible": "Mohamed Salah 21",
+      "old_composite": "Mohamed Salah 21"
+    },
+    {
+      "gw": 18,
+      "model": "Mohamed Salah 9",
+      "form": "Alexander Isak 8",
+      "points_per_game": "Mohamed Salah 9",
+      "most_selected": "Mohamed Salah 9",
+      "best_possible": "Matheus Santos Carneiro Da Cunha 12",
+      "old_composite": "Mohamed Salah 9"
+    },
+    {
+      "gw": 19,
+      "model": "Cole Palmer 2",
+      "form": "Alexander Isak 7",
+      "points_per_game": "Mohamed Salah 16",
+      "most_selected": "Cole Palmer 2",
+      "best_possible": "Mohamed Salah 16",
+      "old_composite": "Alexander Isak 7"
+    },
+    {
+      "gw": 20,
+      "model": "Mohamed Salah 7",
+      "form": "Mohamed Salah 7",
+      "points_per_game": "Mohamed Salah 7",
+      "most_selected": "Mohamed Salah 7",
+      "best_possible": "Bryan Mbeumo 19",
+      "old_composite": "Alexander Isak 7"
+    },
+    {
+      "gw": 21,
+      "model": "Alexander Isak 16",
+      "form": "Mohamed Salah 2",
+      "points_per_game": "Mohamed Salah 2",
+      "most_selected": "Mohamed Salah 2",
+      "best_possible": "Amad Diallo 20",
+      "old_composite": "Alexander Isak 16"
+    },
+    {
+      "gw": 22,
+      "model": "Mohamed Salah 3",
+      "form": "Alexander Isak 2",
+      "points_per_game": "Mohamed Salah 3",
+      "most_selected": "Mohamed Salah 3",
+      "best_possible": "Chris Wood 12",
+      "old_composite": "Alexander Isak 2"
+    },
+    {
+      "gw": 23,
+      "model": "Mohamed Salah 8",
+      "form": "Chris Wood 2",
+      "points_per_game": "Mohamed Salah 8",
+      "most_selected": "Mohamed Salah 8",
+      "best_possible": "Cody Gakpo 16",
+      "old_composite": "Trent Alexander-Arnold 5"
+    },
+    {
+      "gw": 24,
+      "model": "Mohamed Salah 29",
+      "form": "Justin Kluivert 2",
+      "points_per_game": "Mohamed Salah 29",
+      "most_selected": "Mohamed Salah 29",
+      "best_possible": "Mohamed Salah 29",
+      "old_composite": "Alexander Isak 2"
+    },
+    {
+      "gw": 25,
+      "model": "Mohamed Salah 20",
+      "form": "Justin Kluivert 5",
+      "points_per_game": "Mohamed Salah 20",
+      "most_selected": "Mohamed Salah 20",
+      "best_possible": "Mohamed Salah 20",
+      "old_composite": "Mohamed Salah 20"
+    },
+    {
+      "gw": 26,
+      "model": "Mohamed Salah 14",
+      "form": "Mohamed Salah 14",
+      "points_per_game": "Mohamed Salah 14",
+      "most_selected": "Mohamed Salah 14",
+      "best_possible": "Mohamed Salah 14",
+      "old_composite": "Mohamed Salah 14"
+    },
+    {
+      "gw": 27,
+      "model": "Cole Palmer 3",
+      "form": "Mohamed Salah 6",
+      "points_per_game": "Mohamed Salah 6",
+      "most_selected": "Mohamed Salah 6",
+      "best_possible": "Justin Kluivert 10",
+      "old_composite": "Mohamed Salah 6"
+    },
+    {
+      "gw": 28,
+      "model": "Mohamed Salah 15",
+      "form": "Mohamed Salah 15",
+      "points_per_game": "Mohamed Salah 15",
+      "most_selected": "Mohamed Salah 15",
+      "best_possible": "Mohamed Salah 15",
+      "old_composite": "Mohamed Salah 15"
+    },
+    {
+      "gw": 29,
+      "model": "Chris Wood 2",
+      "form": "Marc Cucurella Saseta 2",
+      "points_per_game": "Cole Palmer 0",
+      "most_selected": "Chris Wood 2",
+      "best_possible": "Bruno Borges Fernandes 17",
+      "old_composite": "Matz Sels 1"
+    },
+    {
+      "gw": 30,
+      "model": "Erling Haaland 0",
+      "form": "Bruno Borges Fernandes 2",
+      "points_per_game": "Mohamed Salah 3",
+      "most_selected": "Mohamed Salah 3",
+      "best_possible": "Morgan Rogers 10",
+      "old_composite": "Mohamed Salah 3"
+    },
+    {
+      "gw": 31,
+      "model": "Mohamed Salah 2",
+      "form": "Bruno Borges Fernandes 3",
+      "points_per_game": "Mohamed Salah 2",
+      "most_selected": "Mohamed Salah 2",
+      "best_possible": "Joško Gvardiol 9",
+      "old_composite": "Mohamed Salah 2"
+    },
+    {
+      "gw": 32,
+      "model": "Alexander Isak 11",
+      "form": "Bruno Borges Fernandes 2",
+      "points_per_game": "Mohamed Salah 6",
+      "most_selected": "Mohamed Salah 6",
+      "best_possible": "Jacob Murphy 19",
+      "old_composite": "Matz Sels 3"
+    },
+    {
+      "gw": 33,
+      "model": "William Saliba 7",
+      "form": "Jacob Murphy 2",
+      "points_per_game": "Mohamed Salah 3",
+      "most_selected": "Mohamed Salah 3",
+      "best_possible": "Bryan Mbeumo 18",
+      "old_composite": "Matz Sels 2"
+    },
+    {
+      "gw": 34,
+      "model": "Mohamed Salah 8",
+      "form": "Harvey Barnes 3",
+      "points_per_game": "Mohamed Salah 8",
+      "most_selected": "Mohamed Salah 8",
+      "best_possible": "Matheus Santos Carneiro Da Cunha 15",
+      "old_composite": "Alexander Isak 6"
+    },
+    {
+      "gw": 35,
+      "model": "Mohamed Salah 2",
+      "form": "Jacob Murphy 1",
+      "points_per_game": "Mohamed Salah 2",
+      "most_selected": "Mohamed Salah 2",
+      "best_possible": "Cole Palmer 10",
+      "old_composite": "Alexander Isak 9"
+    },
+    {
+      "gw": 36,
+      "model": "Mohamed Salah 2",
+      "form": "Yoane Wissa 1",
+      "points_per_game": "Mohamed Salah 2",
+      "most_selected": "Mohamed Salah 2",
+      "best_possible": "Daniel Muñoz 11",
+      "old_composite": "Alexander Isak 2"
+    },
+    {
+      "gw": 37,
+      "model": "Mohamed Salah 2",
+      "form": "Eberechi Eze 6",
+      "points_per_game": "Mohamed Salah 2",
+      "most_selected": "Mohamed Salah 2",
+      "best_possible": "Yoane Wissa 10",
+      "old_composite": "Alexander Isak 0"
+    },
+    {
+      "gw": 38,
+      "model": "Mohamed Salah 10",
+      "form": "Jarrod Bowen 13",
+      "points_per_game": "Mohamed Salah 10",
+      "most_selected": "Mohamed Salah 10",
+      "best_possible": "Jarrod Bowen 13",
+      "old_composite": "Alexander Isak 2"
+    }
+  ]
+}
