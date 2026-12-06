@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import os
 import random
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,6 +24,8 @@ from .api import (
 )
 from .api import BASE_URL as FPL_BASE_URL
 from .models import Player, Squad
+from .security import install as install_security
+from .security import rate_limit, require_admin, require_team_owner
 from .optimizer import select_squad
 from .football_data import get_fd_team_id, get_match_referee, get_referee_data, get_team_stats
 from .predictions import generate_predictions, predict_cards, predict_corners, predict_shots, get_player_card_risks, predict_other_markets
@@ -50,6 +52,7 @@ app = Flask(
     static_folder=str(Path(__file__).parent / "static"),
     static_url_path="/static",
 )
+install_security(app)
 
 
 # Service worker må serveres fra rot-scope eller med Service-Worker-Allowed-header.
@@ -67,12 +70,21 @@ _cache: dict = {}
 _CACHE_TTL = 300  # 5 minutes
 
 
+_DATA_LOCK = threading.Lock()
+
+
 def _get_cached_data():
-    """Load FPL data, caching for _CACHE_TTL seconds."""
+    """Load FPL data, caching for _CACHE_TTL seconds (single-flight per worker)."""
     now = time.time()
     if _cache.get("data") and now - _cache.get("ts", 0) < _CACHE_TTL:
         return _cache["data"]
+    with _DATA_LOCK:
+        if _cache.get("data") and time.time() - _cache.get("ts", 0) < _CACHE_TTL:
+            return _cache["data"]
+        return _load_and_cache(now)
 
+
+def _load_and_cache(now: float):
     players, teams, gameweeks, fixtures, chip_windows = load_data()
     # Score ONCE per data load. Request handlers must treat Player objects as
     # read-only (copy before mutating) — they are shared across threads.
@@ -407,6 +419,7 @@ def api_push_public_key():
 
 
 @app.route("/api/push/subscribe", methods=["POST"])
+@require_team_owner("team_id")
 def api_push_subscribe():
     """Lagrer en push-subscription for en gitt team_id."""
     try:
@@ -420,6 +433,7 @@ def api_push_subscribe():
 
 
 @app.route("/api/push/unsubscribe", methods=["POST"])
+@require_team_owner("team_id")
 def api_push_unsubscribe():
     """Fjern en push-subscription."""
     try:
@@ -433,6 +447,7 @@ def api_push_unsubscribe():
 
 
 @app.route("/api/push/test/<int:team_id>", methods=["POST"])
+@require_admin
 def api_push_test(team_id):
     """Send et test-varsel til alle aktive subs for et team."""
     payload = {
@@ -445,15 +460,13 @@ def api_push_test(team_id):
 
 
 @app.route("/api/push/dispatch", methods=["POST"])
+@require_admin
 def api_push_dispatch():
     """Trigget av cron — sender deadline-, skade- eller prisendrings-varsler.
 
     Body: {"kind": "deadline" | "injury" | "price", "team_id": ..., ...}
     Beskyttet med X-Cron-Token-header (env: CRON_TOKEN).
     """
-    expected = os.environ.get("CRON_TOKEN")
-    if expected and request.headers.get("X-Cron-Token") != expected:
-        return jsonify({"error": "unauthorized"}), 401
     data = request.get_json(force=True) or {}
     kind = data.get("kind")
     team_id = data.get("team_id")
@@ -539,6 +552,7 @@ def api_cache_stats():
 
 
 @app.route("/api/cache/invalidate", methods=["POST"])
+@require_admin
 def api_cache_invalidate():
     """Drop cache entries matching an optional key prefix."""
     data = request.get_json(silent=True) or {}
@@ -603,6 +617,7 @@ def api_score_history_gw(gw):
 
 
 @app.route("/api/score-history/snapshot", methods=["POST"])
+@require_admin
 def api_score_history_snapshot():
     """Snapshot top-N composite scores for a GW. Idempotent on gw."""
     try:
@@ -626,6 +641,7 @@ def api_score_history_snapshot():
 
 
 @app.route("/api/score-history/refresh-actuals", methods=["POST"])
+@require_admin
 def api_score_history_refresh_actuals():
     """For each finished GW with a snapshot, fill in actual points from FPL live API."""
     try:
@@ -653,6 +669,7 @@ def api_score_history_refresh_actuals():
 # Backtest — replay model against finished GWs (#2)
 # ------------------------------------------------------------------ #
 @app.route("/api/backtest/captain")
+@rate_limit(per_minute=10)
 def api_backtest_captain():
     """Backtest the model's captain pick across finished GWs of the current season.
 
@@ -680,6 +697,7 @@ def api_backtest_captain():
 # Bayesian uncertainty — captain recommendations with risk profiles (#4)
 # ------------------------------------------------------------------ #
 @app.route("/api/captain-uncertainty")
+@rate_limit(per_minute=30)
 def api_captain_uncertainty():
     """Return captain recommendations with bootstrapped p10/p50/p90 intervals.
 
@@ -719,6 +737,7 @@ def api_user_prefs_get(team_id):
 
 
 @app.route("/api/user-prefs/<int:team_id>", methods=["POST"])
+@require_team_owner("team_id")
 def api_user_prefs_set(team_id):
     data = request.get_json(silent=True) or {}
     if "prefs" in data and isinstance(data["prefs"], dict):
@@ -727,12 +746,14 @@ def api_user_prefs_set(team_id):
 
 
 @app.route("/api/user-prefs/<int:team_id>/watched/<int:player_id>", methods=["POST"])
+@require_team_owner("team_id")
 def api_user_prefs_watch(team_id, player_id):
     user_prefs.add_watched(team_id, player_id)
     return jsonify({"ok": True, "watched": user_prefs.get_watched(team_id)})
 
 
 @app.route("/api/user-prefs/<int:team_id>/watched/<int:player_id>", methods=["DELETE"])
+@require_team_owner("team_id")
 def api_user_prefs_unwatch(team_id, player_id):
     user_prefs.remove_watched(team_id, player_id)
     return jsonify({"ok": True, "watched": user_prefs.get_watched(team_id)})
@@ -820,6 +841,7 @@ def api_league_transfer_ev(league_id):
 # Monte Carlo chip strategy (#8)
 # ------------------------------------------------------------------ #
 @app.route("/api/chips/monte-carlo")
+@rate_limit(per_minute=10)
 def api_chips_monte_carlo():
     try:
         n_sims = int(request.args.get("n", 500))
@@ -859,6 +881,7 @@ def api_chips_monte_carlo():
 _ml_model_cache: dict = {}
 
 @app.route("/api/ml/train", methods=["POST"])
+@require_admin
 def api_ml_train():
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
@@ -891,6 +914,7 @@ def api_ml_compare():
 
 
 @app.route("/api/backtest/top-n")
+@rate_limit(per_minute=10)
 def api_backtest_top_n():
     """Backtest model's top-N picks vs actual top-N each finished GW."""
     try:
@@ -1763,6 +1787,7 @@ def api_minutes_projection():
 
 
 @app.route("/api/compare", methods=["POST"])
+@rate_limit(per_minute=30)
 def api_compare():
     """Compare 2-4 players side by side."""
     try:
@@ -2119,11 +2144,6 @@ def api_transfer_planner(user_id):
             bank = entry.get("last_deadline_bank", 0) / 10.0
             team_value = entry.get("last_deadline_value", 0) / 10.0
             # Determine free transfers from history
-            current_history = None
-            for h in history.get("current", []):
-                if h.get("event") == current_gw.id:
-                    current_history = h
-                    break
             # FPL doesn't expose free transfers publicly; replay history
             free_transfers = estimate_free_transfers(history)
             picks = picks_data.get("picks", [])
@@ -2229,6 +2249,7 @@ def api_transfer_planner(user_id):
 
 
 @app.route("/api/optimize", methods=["POST"])
+@rate_limit(per_minute=20)
 def api_optimize():
     """Optimal squad (MILP on xPts) + optional transfer plan for a manager.
 
@@ -2568,7 +2589,6 @@ def api_squad_analysis(user_id):
     """Squad health summary: score, fixture outlook, strengths and weaknesses."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        player_map = {p.id: p for p in players}
 
         if user_id == DEMO_USER_ID:
             squad_players, bank = _demo_user_team()
@@ -2604,7 +2624,6 @@ def api_squad_analysis(user_id):
                 continue
             avg_fd = sum(p.fixture_difficulty for p in group) / len(group)
             avg_rot = sum(p.rotation_risk for p in group) / len(group)
-            avg_cs = sum(p.composite_score for p in group) / len(group)
             if avg_fd < 0.35:
                 weaknesses.append({
                     "area": pos_names[pos].lower(),
@@ -2652,7 +2671,6 @@ def api_transfer_gain(user_id):
     """Transfer gain vs hit cost chart data for a user's squad."""
     try:
         players, teams, gameweeks, fixtures = _get_cached_data()
-        player_map = {p.id: p for p in players}
         teams_dict = {tid: t.short_name for tid, t in teams.items()}
 
         if user_id == DEMO_USER_ID:
@@ -2720,6 +2738,7 @@ def api_transfer_gain(user_id):
 
 
 @app.route("/api/multi-gw/<int:user_id>")
+@rate_limit(per_minute=12)
 def api_multi_gw(user_id):
     """Multi-gameweek transfer plan.
 
@@ -2806,6 +2825,7 @@ def api_chip_strategy(user_id):
 
 
 @app.route("/api/rank-simulation/<int:user_id>")
+@rate_limit(per_minute=20)
 def api_rank_simulation(user_id):
     """Enhanced Monte Carlo rank sim with per-player modelling, captain comparison, and scenarios."""
     try:
@@ -3227,6 +3247,7 @@ def api_draft_waiver_wire():
 
 
 @app.route("/api/draft/my-roster", methods=["POST"])
+@rate_limit(per_minute=30)
 def api_draft_my_roster():
     """Analyse a draft roster: starters, bench ranking, weaknesses."""
     try:
@@ -3516,6 +3537,7 @@ def api_predictions_log():
 
 
 @app.route("/api/predictions/snapshot", methods=["POST"])
+@require_admin
 def api_predictions_snapshot():
     """Snapshot the model's current FPL recommendations for a given GW.
 
@@ -3588,6 +3610,7 @@ def api_predictions_snapshot():
 
 
 @app.route("/api/predictions/refresh-actuals", methods=["POST"])
+@require_admin
 def api_predictions_refresh_actuals():
     """Pull live/finished GW data and fill in actual points for all logged GWs."""
     try:

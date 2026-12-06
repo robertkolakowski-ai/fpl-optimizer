@@ -71,12 +71,7 @@ def test_optimizer_returns_squad_object(mock_players, mock_fixtures, mock_gamewe
 def test_risk_modes_produce_different_squads(mock_players, mock_fixtures, mock_gameweeks):
     safe = _score_and_select(mock_players, mock_fixtures, mock_gameweeks, risk_mode="safe")
     aggressive = _score_and_select(mock_players, mock_fixtures, mock_gameweeks, risk_mode="aggressive")
-    safe_ids = {p.id for p in safe.players}
-    agg_ids = {p.id for p in aggressive.players}
-    # With only 20 players and 15 slots, there may be large overlap,
-    # but the objective scores should differ
-    safe_score = sum(p.composite_score for p in safe.players)
-    agg_score = sum(p.composite_score for p in aggressive.players)
-    # They should both produce valid squads regardless
+    # With only ~22 players and 15 slots there may be full overlap;
+    # both profiles must still produce valid squads.
     assert len(safe.players) == SQUAD_SIZE
     assert len(aggressive.players) == SQUAD_SIZE

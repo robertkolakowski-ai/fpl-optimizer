@@ -47,13 +47,13 @@ def _db_path() -> Path:
     return d / "cache.db"
 
 
-_DB_INITIALIZED = False
+_DB_INITIALIZED: set[str] = set()
 
 
 def _conn() -> sqlite3.Connection:
-    global _DB_INITIALIZED
-    conn = sqlite3.connect(_db_path(), timeout=10)
-    if not _DB_INITIALIZED:
+    path = _db_path()
+    conn = sqlite3.connect(path, timeout=10)
+    if str(path) not in _DB_INITIALIZED:
         # WAL mode for concurrent readers + atomic writes across workers
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
@@ -66,7 +66,7 @@ def _conn() -> sqlite3.Connection:
             )
         """)
         conn.commit()
-        _DB_INITIALIZED = True
+        _DB_INITIALIZED.add(str(path))
     return conn
 
 

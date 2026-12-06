@@ -28,7 +28,6 @@ from .api import make_client  # noqa: E402
 import random
 from typing import Any
 
-import httpx
 
 from .backtest import _load_cache, _save_cache, fetch_element_summary
 from .models import Fixture, Gameweek, Player
@@ -155,7 +154,7 @@ def _apply_availability_adjustment(
 
     if cop is not None:
         if cop == 0:
-            notes.append(f"Unavailable (chance_of_playing=0%) — projected 0")
+            notes.append("Unavailable (chance_of_playing=0%) — projected 0")
             return ({**out, "p10": 0.0, "p50": 0.0, "p90": 0.0, "mean": 0.0}, notes)
         if cop < 100:
             scale = cop / 100.0

@@ -1,0 +1,22 @@
+[project]
+name = "fpl-optimizer"
+version = "2.0.0"
+description = "Fantasy Premier League optimizer: xPts model, MILP squad/transfer/chip planning, Flask PWA"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv", "data", "tests/fixtures"]
+
+[tool.ruff.lint]
+# F: pyflakes (real bugs), E9: syntax, B: bugbear (selected), UP: modern syntax
+select = ["F", "E9", "B006", "B008", "B012", "B015", "B018", "B023", "UP006", "UP007"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B018"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:pulp.*"]

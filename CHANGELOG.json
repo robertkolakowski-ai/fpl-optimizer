@@ -6,13 +6,49 @@
     "subtitle_en": "What shipped, what got fixed, what's coming."
   },
   "categories": {
-    "feature":   { "label_no": "Feature",   "label_en": "Feature",   "color": "var(--brand-primary)" },
-    "polish":    { "label_no": "Polish",    "label_en": "Polish",    "color": "var(--warn)" },
-    "fix":       { "label_no": "Fix",       "label_en": "Fix",       "color": "var(--danger)" },
-    "platform":  { "label_no": "Plattform", "label_en": "Platform",  "color": "var(--info)" },
-    "editorial": { "label_no": "Notat",     "label_en": "Editorial", "color": "var(--text-muted)" }
+    "feature": {
+      "label_no": "Feature",
+      "label_en": "Feature",
+      "color": "var(--brand-primary)"
+    },
+    "polish": {
+      "label_no": "Polish",
+      "label_en": "Polish",
+      "color": "var(--warn)"
+    },
+    "fix": {
+      "label_no": "Fix",
+      "label_en": "Fix",
+      "color": "var(--danger)"
+    },
+    "platform": {
+      "label_no": "Plattform",
+      "label_en": "Platform",
+      "color": "var(--info)"
+    },
+    "editorial": {
+      "label_no": "Notat",
+      "label_en": "Editorial",
+      "color": "var(--text-muted)"
+    }
   },
   "entries": [
+    {
+      "date": "2026-12-06",
+      "category": "platform",
+      "title_no": "Sikrere, raskere og mer pålitelig drift",
+      "title_en": "Safer, faster and more reliable platform",
+      "body_no": "• Innstillinger, følgeliste og varsler kan lagres varig i Postgres.\n• Bare din enhet kan endre innstillingene for ditt lag-ID; admin-endepunkter krever nøkkel.\n• Sikkerhetshoder (CSP), komprimering (siden lastes ~4× mindre) og vern mot misbruk av tunge beregninger.\n• Appen henter alltid nyeste versjon når du er på nett, og fungerer fortsatt offline.\n• Ny bunnmeny: Hjem · Plan · Kaptein · Liga · Utforsk, med delbare lenker (f.eks. /#/kaptein) og tilbake-knapp som virker.\n• Bedre tilgjengelighet: fokus holdes i dialoger, Escape lukker, riktige knapper og språk.",
+      "body_en": "• Settings, watchlist and notifications can be stored durably in Postgres.\n• Only your device can change the settings for your team ID; admin endpoints require a key.\n• Security headers (CSP), compression (page ~4× smaller) and protection against abuse of heavy computations.\n• The app always fetches the latest version when online, and still works offline.\n• New bottom bar: Home · Plan · Captain · League · Explore, with shareable links (e.g. /#/kaptein) and a working back button.\n• Better accessibility: focus stays in dialogs, Escape closes, proper buttons and language."
+    },
+    {
+      "date": "2026-12-06",
+      "category": "feature",
+      "title_no": "Ny xPts-motor: alle råd bygger nå på forventede poeng",
+      "title_en": "New xPts engine: every recommendation now uses expected points",
+      "body_no": "Kaptein, bytter, lagbygger, flerrunde-plan og chips bruker nå én felles modell for <strong>forventede poeng (xPts)</strong> per kamp: spilletid, mål/assist fra xG/xA, clean sheets, DEFCON-bonus, bonuspoeng og kort.\n\n• Backtestet over tre sesonger: klart bedre enn form og poeng per kamp (korrelasjon 0,41–0,44 mot 0,32–0,35).\n• Ny flerrunde-planlegger som banker frie bytter (maks 5) og vurderer hits ærlig.\n• Chips-simulering rettet: alle chips finnes nå to ganger per sesong.\n• Hvert tall kan forklares — se «hvorfor» på spillerkortene.",
+      "body_en": "Captain, transfers, squad builder, multi-GW plan and chips now share one model for <strong>expected points (xPts)</strong> per fixture: minutes, goals/assists from xG/xA, clean sheets, DEFCON, bonus and cards.\n\n• Backtested over three seasons: clearly better than form and points per game (correlation 0.41–0.44 vs 0.32–0.35).\n• New multi-GW planner that banks free transfers (max 5) and prices hits honestly.\n• Chip simulation fixed: every chip now exists twice per season.\n• Every number is explainable — see “why” on player cards."
+    },
     {
       "date": "2026-05-02",
       "category": "feature",
@@ -20,8 +56,27 @@
       "title_en": "Best-in-class lift: 10 improvements that take the app to the next level",
       "body_no": "Et stort designløft som tar appen fra 'godt verktøy' til 'profesjonell sportsapp'. Ti forbedringer levert i én sesjon:\n\n• <strong>Lag-farger og spillerbilder overalt:</strong> Hver klubb har sin egen palett. Plan-pitchen viser foto av spilleren med klubbens farger på toppen. Player-modal har lag-farget kantlinje. Du ser umiddelbart hvilket lag en spiller tilhører.\n\n• <strong>Animasjoner og micro-interactions:</strong> Tall som teller opp når data oppdateres, kort som løfter seg ved hover, kapteinsarmbåndet pulserer subtilt, knapper med haptic-følelse. Respekterer 'prefers-reduced-motion' for tilgjengelighet.\n\n• <strong>Mørk modus:</strong> Toggle i Innstillinger med tre valg: System, Mørk, Lys. AA-kontrast på all tekst, amber-aksenten beholdt for merkekonsistens.\n\n• <strong>Installerbar app:</strong> Klikk 'Add to Home Screen' i nettleseren — fpl.kolakowski.no får eget app-ikon på telefon eller desktop, åpnes fullskjerm uten browser-chrome. Funker offline for cachet data.\n\n• <strong>Onboarding-tour:</strong> Førstegangsbruker får en 7-stegs guidet omvisning automatisk når de kobler til laget. Ankret i de 5 IA-destinasjonene + Lag-DNA. Kjøres bare én gang, kan startes manuelt fra Guide-knappen.\n\n• <strong>Differensial-radar:</strong> Øverst på Spiller-siden — fire filter-modus (Differensial, Toppform, Verdi, Stigende pris) som svarer 'hvem skal jeg se på' på sekunder uten å scrolle gjennom 700 rader.\n\n• <strong>Del kaptein-pick:</strong> Liten del-knapp på hjem-kapteinkortet kopierer en kuratert tekst med pick + EP + visekaptein + forklaring + lenke til appen. Web Share API på mobil, clipboard på desktop.\n\n• <strong>Push-varsler:</strong> Aktiver i Innstillinger og få varsel før FPL-deadline (fredag morgen), når spiller på laget blir skadet, og prisendringer for spillere du følger. Krever VAPID-oppsett på serveren (under aktivering).\n\n• <strong>Live mini-liga battle:</strong> Mens kamper pågår vises en sanntid-blokk øverst på Hjem som ranker deg mot rivalene i mini-ligaen din ('Per +12 leder', '-7 taper'). Auto-oppdaterer hver 30. sek.\n\n• <strong>4-spillers sammenligning:</strong> Compare-modalen tar nå opptil 4 spillere side om side i en tabell der vinner-verdien per stat farges grønn. Perfekt for å velge mellom mid-tier alternativer før transfer.",
       "body_en": "A major design lift that takes the app from 'good tool' to 'professional sports app'. Ten improvements delivered in one session:\n\n• <strong>Team colors and player photos everywhere:</strong> Every club has its own palette. The Plan pitch shows a player photo with the club's color on top. Player modal has a team-colored border. You see immediately which club a player belongs to.\n\n• <strong>Animations and micro-interactions:</strong> Numbers that count up when data refreshes, cards that lift on hover, captain armband pulses subtly, buttons with haptic feel. Respects 'prefers-reduced-motion' for accessibility.\n\n• <strong>Dark mode:</strong> Toggle in Settings with three options: System, Dark, Light. AA contrast on all text, amber accent retained for brand consistency.\n\n• <strong>Installable app:</strong> Click 'Add to Home Screen' in your browser — fpl.kolakowski.no gets its own app icon on phone or desktop, opens fullscreen without browser chrome. Works offline for cached data.\n\n• <strong>Onboarding tour:</strong> First-time users get a 7-step guided walkthrough automatically when they connect their team. Anchored in the 5 IA destinations + Team DNA. Runs only once, can be replayed from the Guide button.\n\n• <strong>Differential radar:</strong> Top of the Players page — four filter modes (Differential, Top form, Value, Rising price) that answer 'who should I look at' in seconds without scrolling through 700 rows.\n\n• <strong>Share captain pick:</strong> Small share button on the home captain card copies a curated text with pick + EP + vice + reasoning + app link. Web Share API on mobile, clipboard on desktop.\n\n• <strong>Push notifications:</strong> Enable in Settings to get pinged before FPL deadlines (Friday morning), when a player on your team gets injured, and price changes for watched players. Requires VAPID setup on the server (in activation).\n\n• <strong>Live mini-league battle:</strong> While matches play, a real-time block appears on Home ranking you against rivals in your mini-league ('Per +12 ahead', '-7 behind'). Auto-refreshes every 30 sec.\n\n• <strong>4-player comparison:</strong> Compare modal now takes up to 4 players side by side in a table where the winning value per stat is colored green. Perfect for choosing between mid-tier alternatives before a transfer.",
-      "tags": ["design", "pwa", "live", "push", "compare", "differential", "best-in-class"],
-      "commits": ["f4c907f", "650ee4f", "4bdd3ce", "9f77cd7", "2ffd5e0", "240b18e", "494b378", "7378124", "74de406", "03e54ab"]
+      "tags": [
+        "design",
+        "pwa",
+        "live",
+        "push",
+        "compare",
+        "differential",
+        "best-in-class"
+      ],
+      "commits": [
+        "f4c907f",
+        "650ee4f",
+        "4bdd3ce",
+        "9f77cd7",
+        "2ffd5e0",
+        "240b18e",
+        "494b378",
+        "7378124",
+        "74de406",
+        "03e54ab"
+      ]
     },
     {
       "date": "2026-05-02",
@@ -30,8 +85,16 @@
       "title_en": "Team DNA: real season data for Premier League and Bundesliga",
       "body_no": "Vi henter inn ekte sesongstatistikk for hvert lag — forventede mål, baklengs-mål, clean-sheet-rate, mål-fordeling 1./2. omgang — fra 147 datablad per liga. Premier League og Bundesliga er dekket. Du finner dataen fire steder:\n\n• <strong>Egen 'Lag'-fane i sidebar:</strong> stor scatter-plot der hvert lag plasseres etter angrep (xG) mot forsvar (xGA). Topp-høyre er elite, bunn-venstre sliter. Bytt mellom Premier League og Bundesliga.\n\n• <strong>I spiller-modalen:</strong> klikk en spiller, og du ser lagets DNA — net xG, clean-sheet-andel, om de scorer mest 1. eller 2. omgang. Forklarer hvorfor en mid-tier spiller fra et 'sent-blomstrende' lag kan være verdt å se på.\n\n• <strong>På Hjem:</strong> kompakt blokk med de tre sterkeste og tre svakeste PL-lagene — så du fanger fixture-swings tidlig.\n\n• <strong>I kampprogrammet:</strong> hover en kamp i toppstripen og du ser empirisk xG-prediksjon ('Arsenal 2.4 - 0.8 Burnley'), basert på begge lagenes faktiske form gjennom sesongen.\n\nDataen oppdateres automatisk to ganger i uken (mandag og torsdag morgen).",
       "body_en": "We pull real season stats for every team — expected goals, expected goals against, clean sheet rate, 1st/2nd half scoring split — from 147 data sheets per league. Premier League and Bundesliga both covered. You find the data in four places:\n\n• <strong>Dedicated 'Teams' tab in sidebar:</strong> big scatter chart placing each team by attack (xG) vs defense (xGA). Top-right is elite, bottom-left is struggling. Toggle between Premier League and Bundesliga.\n\n• <strong>In player modal:</strong> click any player and you see his team's DNA — net xG, clean sheet rate, whether they score most 1st or 2nd half. Explains why a mid-tier player from a 'late-blooming' team might be worth a look.\n\n• <strong>On Home:</strong> compact block showing the three strongest and three weakest PL teams — so you catch fixture swings early.\n\n• <strong>In the fixture ticker:</strong> hover a match in the top strip and you see an empirical xG prediction ('Arsenal 2.4 - 0.8 Burnley'), based on both teams' actual season form.\n\nData refreshes automatically twice a week (Monday and Thursday morning).",
-      "tags": ["lag-dna", "sesongdata", "premier-league", "bundesliga"],
-      "commits": ["bcab06f", "c332a45"]
+      "tags": [
+        "lag-dna",
+        "sesongdata",
+        "premier-league",
+        "bundesliga"
+      ],
+      "commits": [
+        "bcab06f",
+        "c332a45"
+      ]
     },
     {
       "date": "2026-05-02",
@@ -40,8 +103,16 @@
       "title_en": "The model explains itself — DNA-driven 'why' across the app",
       "body_no": "Vi har skjerpet appens DNA: 'Vi viser deg hvorfor — ikke bare hva.' Nå får hver anbefaling en kort, menneskelig forklaring forankret i form, kamper, eierskap og risiko — alltid med en konkret handling.\n\n• <strong>Liga-rang-simulering</strong> sier ikke bare 'median rang 5'. Den forklarer: 'Du står an til rang 5. For å klatre må du finne spillere med god form og lette kamper som under 25 % av ligaen din eier.'\n\n• <strong>Chip-strategi</strong> begrunner GW-valget: 'Triple Captain best i GW36 — det er da topp-spilleren har best kombinasjon av form og lett kamp. Risiko: én skade ødelegger uka, så bare en sikker starter.'\n\n• <strong>'Hvorfor denne spilleren?'</strong> i modal: åpningssetning som syntetiserer hovedgrunnen, gradert rotasjons-advarsel, fixture-letthet i klartekst.\n\n• <strong>'Hvor er modellen svak?'</strong> på Arkiv: ærlig selvkritikk basert på siste 6 GW. 'De siste GW-ene har vært dominert av differensial-spillere modellen ikke fanget — vurder modellen som veiledning, ikke fasit, denne perioden.'\n\n• <strong>'Læring fra forrige uke'</strong> på Hjem: konkret hva modellen tok feil på + lærdommen.\n\n• <strong>'Vinnende strategi nå'</strong> på Hjem: meta-coaching basert på sesongfase, rang i ligaen din, chips-status og free transfers. Topp-3-rangert? 'Beskytt ledelsen — match rivalene.' Bunn-halvdel sluttspurt? 'Du må gamble — generiske valg leverer ikke nok.'",
       "body_en": "We've sharpened the app's DNA: 'We show you why — not just what.' Every recommendation now gets a short, human explanation anchored in form, fixtures, ownership and risk — always with a concrete action.\n\n• <strong>League rank simulation</strong> doesn't just say 'median rank 5'. It explains: 'You're projected at rank 5. To climb, find players with good form and easy fixtures that under 25 % of your league owns.'\n\n• <strong>Chip strategy</strong> justifies the GW choice: 'Triple Captain best in GW36 — that's when the top scorer has the best mix of form and easy fixture. Risk: one injury wrecks the week, so only a guaranteed starter.'\n\n• <strong>'Why this player?'</strong> in modal: opening sentence synthesizing the main reason, graded rotation warning, fixture ease in plain language.\n\n• <strong>'Where the model struggles'</strong> on Archive: honest self-critique based on the last 6 GWs.\n\n• <strong>'Lesson from last week'</strong> on Home: concretely what the model got wrong + the takeaway.\n\n• <strong>'Winning strategy now'</strong> on Home: meta-coaching based on season phase, your league rank, chip status and free transfers. Top-3? 'Protect the lead — match the rivals.' Bottom-half in run-in? 'You have to gamble — generic picks won't deliver.'",
-      "tags": ["forklarbarhet", "narrativ", "coaching"],
-      "commits": ["4541bbc", "cf057b4", "fd7f5ad"]
+      "tags": [
+        "forklarbarhet",
+        "narrativ",
+        "coaching"
+      ],
+      "commits": [
+        "4541bbc",
+        "cf057b4",
+        "fd7f5ad"
+      ]
     },
     {
       "date": "2026-05-01",
@@ -50,8 +121,14 @@
       "title_en": "Cleaner first impression — no more empty tables and half-English screens",
       "body_no": "Førstegangsbesøkende fikk tidligere et skjelett med streker (—) og 'Loading…' overalt. Det så ødelagt ut. Nå: én tydelig overskrift øverst på Hjem ('Ukens beslutning') som forteller deg i én setning hva modellen vil at du skal gjøre denne uka — bytt en spesifikk spiller, eller behold laget. Mens data lastes ser du myke gråe blokker (skeleton-states) i stedet for placeholder-tekst. Mobil-bunnmenyen er ryddet til de 5 viktigste flatene: Hjem, Plan, Kaptein, Liga, Arkiv. Logoen leser nå riktig som 'FPL Optimizer' (var 'FPL …ptimizer' med rart mellomrom). Norsk-pass på meldinger som tidligere viste engelsk fallback. Kort sagt: appen ser ut som et ferdig produkt fra første sekund, ikke et utkast.",
       "body_en": "First-time visitors used to see a skeleton of dashes (—) and 'Loading…' everywhere. Looked broken. Now: one clear headline at the top of Home ('This week's call') tells you in one sentence what the model wants you to do this week — make a specific transfer, or hold. While data loads you see soft grey blocks (skeleton states) instead of placeholder text. Mobile bottom nav cleaned up to the 5 most important destinations: Home, Plan, Captain, League, Archive. Logo now reads correctly as 'FPL Optimizer' (was 'FPL …ptimizer' with a weird gap). Norwegian-pass on messages that previously showed English fallback. In short: the app looks like a finished product from second one, not a draft.",
-      "tags": ["førsteinntrykk", "navigasjon", "polish"],
-      "commits": ["78dd6b3"]
+      "tags": [
+        "førsteinntrykk",
+        "navigasjon",
+        "polish"
+      ],
+      "commits": [
+        "78dd6b3"
+      ]
     },
     {
       "date": "2026-05-01",
@@ -60,8 +137,15 @@
       "title_en": "The model is more honest — and smarter on the hard calls",
       "body_no": "Fire under-panseret-løft som gjør anbefalingene mer pålitelige:\n\n• <strong>Ærlig backtest:</strong> Vi spiller modellen på nytt mot historiske GW-er — men nå med eksakt samme kode som live-anbefalingen, ikke en forenklet versjon. Tallene du ser i 'Hadde modellen rett?' er nå ekte, ikke optimistiske. (Eksempel: modellen fanget 37.5 % av de maksimalt mulige kaptein-poengene over GW32-34.)\n\n• <strong>Usikkerhet som tar hensyn til neste kamp:</strong> Når vi viser deg en spillers p10/p50/p90-intervall (worst case / median / best case) tar vi nå hensyn til hvor tøff motstanderen er, om kampen er hjemme eller borte, og om spilleren er skadet. Tidligere snittet vi alle GW-er likt.\n\n• <strong>Smartere chip-strategi:</strong> Når skal du spille Wildcard, Bench Boost, Triple Captain, Free Hit? Vi kjører nå 500 simuleringer av resten av sesongen og finner den optimale kombinasjonen — i stedet for å bare velge beste GW per chip uavhengig.\n\n• <strong>Liga-perspektiv:</strong> En transfer-anbefaling viser nå hvor mye den faktisk flytter deg i mini-ligaen din: 'Salah → Saka: +3.2 EP, forbedrer rangen din i 41 % av tilfellene'. Forklaringen i kontekst, ikke bare et abstrakt tall.",
       "body_en": "Four under-the-hood lifts that make recommendations more reliable:\n\n• <strong>Honest backtest:</strong> We replay the model against historical GWs — but now using the exact same code as live, not a simplified version. The numbers you see in 'Did the model get it right?' are real, not optimistic.\n\n• <strong>Uncertainty that knows about the next fixture:</strong> When we show a player's p10/p50/p90 interval (worst / median / best case), we now factor in opponent strength, home/away, and injury status. Previously we averaged all GWs equally.\n\n• <strong>Smarter chip strategy:</strong> When should you play Wildcard, Bench Boost, Triple Captain, Free Hit? We now run 500 simulations of the rest of the season and find the optimal combination — instead of picking the best GW per chip independently.\n\n• <strong>League perspective:</strong> A transfer suggestion now shows how much it actually moves you in your mini-league: 'Salah → Saka: +3.2 EP, improves your rank in 41 % of paths'. Explanation in context, not just an abstract number.",
-      "tags": ["backtest", "usikkerhet", "chip-strategi", "liga"],
-      "commits": ["78dd6b3"]
+      "tags": [
+        "backtest",
+        "usikkerhet",
+        "chip-strategi",
+        "liga"
+      ],
+      "commits": [
+        "78dd6b3"
+      ]
     },
     {
       "date": "2026-05-01",
@@ -70,8 +154,16 @@
       "title_en": "10 new things you can do in the app",
       "body_no": "Konkret hva som er nytt — fra brukerens synspunkt:\n\n• <strong>Hvorfor denne spilleren?</strong> Klikk en spiller for å se de tre viktigste grunnene modellen rangerer ham høyt — form, forventede mål, lett kampprogram osv. — med vekting i prosent. Slutt på black-box-anbefalinger.\n\n• <strong>Risk-mode-toggle på kapteinkortet:</strong> Velg mellom Trygg (lavt fall-down), Balansert eller Offensiv (høyt tak-opp). Klikk og se kapteinslisten endre seg.\n\n• <strong>Live BPS-strip øverst i kampvinduet:</strong> Mens kamper pågår vises 🥇🥈🥉-prediksjon for bonuspoeng per kamp, oppdatert hvert 60. sek. Du ser hvem som er på vei mot bonus før FPL deler dem ut.\n\n• <strong>Følg-knapp på spillere:</strong> ☆-markering lagrer favorittene dine på tvers av enheter (synker via FPL team-ID).\n\n• <strong>Liga-simulering:</strong> Klikk en mini-liga og se hvor stor sannsynlighet det er for at du vinner / havner på topp-3 — basert på 200 simuleringer av resten av sesongen.\n\n• <strong>Rang-effekt på transfer:</strong> 📊-ikonet på en transfer-rad viser hvor mye den endrer rangen din i ligaen, ikke bare poeng-effekten.\n\n• <strong>Chip-anbefaling med sannsynlighet:</strong> Hjem-siden viser nå GW-stolpediagrammer per chip — 'Triple Captain best i GW36 (54 % sannsynlig)' i stedet for et enkelt 'spill den nå'-svar.\n\n• <strong>Backtest-graf:</strong> 'Hadde modellen rett?'-siden har nå linjegraf modell-pick vs maksimalt mulig per GW. Du ser umiddelbart om modellen er på rett spor.\n\n• <strong>ML-sammenligning:</strong> I spillermodalen vises en alternativ AI-modell ved siden av FPL sitt eget ep_next-anslag. Stor forskjell? Det er et signal om usikkerhet.\n\n• <strong>Sett din egen prior:</strong> Hvis du er uenig med modellen om en spiller, kan du justere ham opp eller ned før optimizer kjører. Dialog, ikke orakel.",
       "body_en": "Concretely what's new — from the user's point of view:\n\n• <strong>Why this player?</strong> Click any player to see the three top reasons the model ranks him high — form, expected goals, easy fixtures, etc. — with weighting in percent. No more black-box picks.\n\n• <strong>Risk mode toggle on captain card:</strong> Choose Safe (low downside), Balanced or Aggressive (high upside). Click and watch the captain shortlist re-rank.\n\n• <strong>Live BPS strip during match window:</strong> While games play, 🥇🥈🥉 bonus point projection per fixture, refreshed every 60 sec. See who's heading for bonus before FPL awards them.\n\n• <strong>Watch button on players:</strong> ☆ saves your favourites across devices (synced via FPL team ID).\n\n• <strong>League simulation:</strong> Click a mini-league and see your probability of winning / making top-3 — based on 200 simulations of the rest of the season.\n\n• <strong>Rank impact of a transfer:</strong> 📊 icon on a transfer row shows how much it moves you in the league, not just the points delta.\n\n• <strong>Chip recommendation with probability:</strong> Home page now shows GW probability bars per chip — 'Triple Captain best in GW36 (54 % likely)' instead of a single 'play it now' answer.\n\n• <strong>Backtest chart:</strong> The 'Did the model get it right?' page now has a line chart model-pick vs theoretical max per GW. You see at a glance whether the model is on track.\n\n• <strong>ML comparison:</strong> The player modal shows an alternative AI model alongside FPL's own ep_next estimate. Big disagreement? That's a signal of uncertainty.\n\n• <strong>Set your own prior:</strong> If you disagree with the model about a player, you can nudge him up or down before the optimizer runs. Dialog, not oracle.",
-      "tags": ["forklarbarhet", "risk-mode", "live-bonus", "liga-simulering", "ml"],
-      "commits": ["78dd6b3"]
+      "tags": [
+        "forklarbarhet",
+        "risk-mode",
+        "live-bonus",
+        "liga-simulering",
+        "ml"
+      ],
+      "commits": [
+        "78dd6b3"
+      ]
     },
     {
       "date": "2026-04-25",
@@ -80,8 +172,16 @@
       "title_en": "Page audit round 1: light panels, real data, killed the popup tour",
       "body_no": "Spiller, Innstillinger og topp-kampene-stripa rendret fortsatt mørke navy-paneler — flippet alle til Paper/canvas. Auto-tour-popupen som dukket opp på Hjem hver gang er fjernet (åpnes nå bare via 'Guide' i sidebar). Plan-pitchen var tom fordi data-mappingen mot /api/live brukte feil feltnavn (id vs element, slot vs index, ep_next vs points). Liga viste 'Kunne ikke hente mini-ligaer' fordi koden traff feil endepunkter — fikset til /api/user/<id>.leagues + /api/league/<id>.",
       "body_en": "Player, Settings and the top fixtures strip were still rendering as dark navy panels — all flipped to Paper/canvas. Auto-tour popup that fired every visit on Home is gone (opens manually via the sidebar Guide button only). The Plan pitch was empty because the /api/live data mapping used wrong field names (id vs element, slot vs index, ep_next vs points). League showed 'Could not load mini-leagues' because it called non-existent endpoints — now uses /api/user/<id>.leagues + /api/league/<id>.",
-      "tags": ["plan", "liga", "spiller", "innstillinger", "tour"],
-      "commits": ["1e9e2dc"]
+      "tags": [
+        "plan",
+        "liga",
+        "spiller",
+        "innstillinger",
+        "tour"
+      ],
+      "commits": [
+        "1e9e2dc"
+      ]
     },
     {
       "date": "2026-04-25",
@@ -90,8 +190,14 @@
       "title_en": "I18n catastrophe: raw keys visible on every screen",
       "body_no": "Phase 4a trimmet ordlisten, så Phases 4b-4f la til ~80 nye data-i18n-attributter — uten at noen av dem havnet i ordboken. Resultat: 'captain.eyebrow', 'plan.formation 0-0-0', 'LIGA.YOURPLACE', 'arkiv.title' rendret som rå tekst overalt. Lagt inn full NO + EN-ordliste for wizard, Plan, Kaptein, Liga, Arkiv og Innstillinger. applyTranslations() takler nå HTML i strenger (hero.headline med <em>-emfase).",
       "body_en": "Phase 4a trimmed the dictionary, then Phases 4b-4f sprinkled ~80 new data-i18n attrs — none of which made it into the dictionary. Result: 'captain.eyebrow', 'plan.formation 0-0-0', 'LIGA.YOURPLACE', 'arkiv.title' rendered as literal text everywhere. Added the full NO + EN dictionary for wizard, Plan, Captain, League, Archive and Settings. applyTranslations() now handles HTML inside strings (hero.headline with <em> emphasis).",
-      "tags": ["i18n", "no", "en"],
-      "commits": ["5b227ae"]
+      "tags": [
+        "i18n",
+        "no",
+        "en"
+      ],
+      "commits": [
+        "5b227ae"
+      ]
     },
     {
       "date": "2026-04-25",
@@ -100,8 +206,13 @@
       "title_en": "Foundation hardening: killed dead CSS, tightened cascade",
       "body_no": "Phase 2's catch-all '[class$=\"-card\"]'-selektor stylet hver Phase 4-komponent uintendert — fjernet til fordel for eksplisitt liste over legacy-klasser. .nav-panel ble stylet som kort med dobbel-boks-effekt — reset til nøytral container. Slettet ekte død CSS: hele .brief-card-blokken (erstattet av .hjem-side-card), de fleste .ob-* og .onboarding-card (erstattet av .wizard-card), legacy token-aliases. -50 linjer netto, ingen synlig regresjon.",
       "body_en": "Phase 2's catch-all '[class$=\"-card\"]' selector was indiscriminately styling every Phase 4 component — replaced with an explicit list of legacy classes. .nav-panel was being card-styled, causing nested box-on-box rendering — reset to a neutral container. Deleted truly dead CSS: the whole .brief-card block (superseded by .hjem-side-card), most .ob-* and .onboarding-card rules (superseded by .wizard-card), legacy token aliases. -50 lines net, no visible regression.",
-      "tags": ["cleanup", "cascade"],
-      "commits": ["24b3b13"]
+      "tags": [
+        "cleanup",
+        "cascade"
+      ],
+      "commits": [
+        "24b3b13"
+      ]
     },
     {
       "date": "2026-04-24",
@@ -110,8 +221,14 @@
       "title_en": "Archive + Monday Report — the app's retention engine",
       "body_no": "Egen Arkiv-flate som svarer 'Hadde modellen rett?'. Mandagsrapport-hero med dag-pill, GW-poeng, persentil, beste/verste valg, og en kursivert ukens lærdom som rotere basert på dine tall. Push-varsel-opt-in (browser-permission lagres lokalt, full Web Push kommer). Modellens treffrate (Captain / Transfer / Chip / Samlet). Recommendation-log: hva modellen sa, hva du gjorde, hva som faktisk skjedde, med treff-pip per uke.",
       "body_en": "Dedicated Archive surface that answers 'Did the model get it right?'. Monday Report hero with day pill, GW points, percentile, best/worst pick, and an italicised weekly lesson that rotates based on your stats. Push notification opt-in (browser permission persisted locally; full Web Push next). Model accuracy (Captain / Transfer / Chip / Overall). Recommendation log: what the model advised, what you did, what actually happened, with hit pips per week.",
-      "tags": ["arkiv", "mandagsrapport", "retensjon"],
-      "commits": ["74989d0"]
+      "tags": [
+        "arkiv",
+        "mandagsrapport",
+        "retensjon"
+      ],
+      "commits": [
+        "74989d0"
+      ]
     },
     {
       "date": "2026-04-24",
@@ -120,8 +237,14 @@
       "title_en": "League catch-up — the potential sleeper hit",
       "body_no": "Mini-liga-kamp er det de fleste managere faktisk bryr seg om. Egen Liga-flate med stor 64pt mono-rang, største trussel + poenggap, kontekst-basert strategi-paragraf (leder = safe, top-3 = differensialer, nedre halvdel = aggressiv). Topp 10 rivaler med din rad uthevet, og en SVG-basert sesong-lang trend-graf som plotter topp 4 rivalers kumulative differanse vs deg per GW. Catch-up-kort: differensialer med lav eierskap, høy upside.",
       "body_en": "Mini-league competition is what most managers actually care about. Dedicated League surface with huge 64pt mono rank, biggest threat + points gap, and a context-aware strategy paragraph (leader = safe, top-3 = differentials, bottom half = aggressive). Top 10 rivals with your row highlighted, and an SVG-based season-long trend chart plotting top 4 rivals' cumulative delta vs you per GW. Catch-up cards: differentials with low ownership, high upside.",
-      "tags": ["liga", "catch-up", "differential"],
-      "commits": ["8832edd"]
+      "tags": [
+        "liga",
+        "catch-up",
+        "differential"
+      ],
+      "commits": [
+        "8832edd"
+      ]
     },
     {
       "date": "2026-04-24",
@@ -130,8 +253,14 @@
       "title_en": "Captain dedicated section with comparison + risk profile",
       "body_no": "Captain-valg er ~15% av sesongens poeng — fortjener førsteklasses plass. Hero-kort med Fraunces 56pt navn, mono 72pt projeksjon, '+1.4 vs Salah'-delta og 3-avsnitts FORDI-block. Risikoprofil-toggle (Safe/Balanced/Aggressive) re-rangerer pickene live. Top 5 alternativer som kort med form-prikker. Sammenligningsmodus: to spillere, side-ved-side, beste verdi grønn.",
       "body_en": "Captain is ~15% of season points — deserves prime real estate. Hero card with Fraunces 56pt name, mono 72pt projection, '+1.4 vs Salah'-delta and 3-paragraph WHY block. Risk profile toggle (Safe/Balanced/Aggressive) re-ranks live. Top 5 alternatives as cards with form dots. Compare mode: two players, side-by-side, winning value highlighted green.",
-      "tags": ["captain", "comparison", "risk-profile"],
-      "commits": ["fdd1e5a"]
+      "tags": [
+        "captain",
+        "comparison",
+        "risk-profile"
+      ],
+      "commits": [
+        "fdd1e5a"
+      ]
     },
     {
       "date": "2026-04-24",
@@ -140,8 +269,14 @@
       "title_en": "Plan-as-pitch — drag-and-drop and live projection",
       "body_no": "Plan-fanen er nå ekte fotballbane som hovedflate, ikke et skjema. Drag mellom posisjoner svapper slot, projeksjons-displayet rekompilerer øyeblikkelig. Posisjons-fargekoder, kapteinsbinde, vise-kapteinsbinde, rødt utropstegn for team-news. FDR-grid for startende elleveren. Transfer-sidepanel med inntil 3 forslag pluss et 'Hold heller'-kort når ingen møter +4 pts-baren — det smarteste UX-grepet i hele appen.",
       "body_en": "Plan tab is now a real football pitch as the primary surface, not a form. Drag between positions swaps slots, the projection display recomputes instantly. Position colour stripes, captain band, vice band, red exclamation flag for team news. FDR grid for the starting eleven. Transfer panel with up to 3 suggestions plus a 'Hold instead' card when nothing meets the +4 pts bar — the smartest UX move in the whole app.",
-      "tags": ["plan", "pitch", "drag-drop"],
-      "commits": ["88aa175"]
+      "tags": [
+        "plan",
+        "pitch",
+        "drag-drop"
+      ],
+      "commits": [
+        "88aa175"
+      ]
     },
     {
       "date": "2026-04-23",
@@ -150,8 +285,14 @@
       "title_en": "Home: dominant captain card + chip timeline",
       "body_no": "Forrige fire-like-kort-Hjem byttet ut med konseptbriefens Del 05-layout: ett dominerende kapteinskort til venstre, transfer + mini-liga stable til høyre, chip-tidslinje på tvers, og en modell-footer som lenker til mandagsrapporten. Team-news-strip dukker opp torsdag-søndag eller når laget ditt har skader.",
       "body_en": "The old four-equal-cards home swapped for concept brief Del 05 layout: one dominant captain card on the left, transfer + mini-league stacked on the right, chip timeline across, model footer linking to the Monday report. Team news strip appears Thu-Sun or when your squad has injuries.",
-      "tags": ["hjem", "captain", "chip-strategy"],
-      "commits": ["50dd1af"]
+      "tags": [
+        "hjem",
+        "captain",
+        "chip-strategy"
+      ],
+      "commits": [
+        "50dd1af"
+      ]
     },
     {
       "date": "2026-04-23",
@@ -160,8 +301,14 @@
       "title_en": "IA pivot to 5+2 and Amber/Ink/Paper identity",
       "body_no": "Plan/Live/Review-modusene byttet ut med fem primære destinasjoner: Hjem · Plan · Kaptein · Liga · Arkiv (+ Spiller, Innstillinger). Bet Builder, Match Centre, Prediction Tracker, Draft skjult bak feature-flag (kode beholdt, reversibelt). Identitet swappet til konseptbriefens Amber #E5A23B primær, Paper #F6F2EB varm bakgrunn, Ink #0E1116 tekst. Display-font Fraunces (serif), body Inter Tight, mono JetBrains. Lucide SVG-ikoner — null emoji i navigasjon.",
       "body_en": "Plan/Live/Review modes replaced with five primary destinations: Home · Plan · Captain · League · Archive (+ Player, Settings). Bet Builder, Match Centre, Prediction Tracker, Draft hidden behind feature flags (code preserved, reversible). Identity swapped to brief's Amber #E5A23B primary, Paper #F6F2EB warm background, Ink #0E1116 text. Display font Fraunces (serif), body Inter Tight, mono JetBrains. Lucide SVG icons — zero emoji in nav.",
-      "tags": ["ia", "identitet", "design"],
-      "commits": ["d38d3e4"]
+      "tags": [
+        "ia",
+        "identitet",
+        "design"
+      ],
+      "commits": [
+        "d38d3e4"
+      ]
     },
     {
       "date": "2026-04-22",
@@ -170,8 +317,14 @@
       "title_en": "USP hero, 3-step onboarding and explanation panel",
       "body_no": "Hero med eksplisitt løfte: 'Vi viser deg hvorfor — ikke bare hva.' 3-stegs wizard erstatter gamle onboarding (lim inn ID → bekreft squad → 'her er din situasjon'). Hjem-brief med fire svar-kort, hver med 'fordi'-felt. Forklaringspanel som glir inn fra høyre med narrative + nøkkeltall + FDR-fargede kommende kamper. Inline glossar (xG, xA, FDR, EO, BPS, ICT, chips) — første forekomst per render får ?-tooltip.",
       "body_en": "Hero with explicit promise: 'We show you why — not just what.' 3-step wizard replaces old onboarding (paste ID → confirm squad → 'here's your situation'). Home brief with four answer cards, each with a 'because' field. Explain panel slides in from the right with narrative + key stats + FDR-coloured upcoming fixtures. Inline glossary (xG, xA, FDR, EO, BPS, ICT, chips) — first occurrence per render gets a ? tooltip.",
-      "tags": ["onboarding", "explainability", "usp"],
-      "commits": ["c4319e9"]
+      "tags": [
+        "onboarding",
+        "explainability",
+        "usp"
+      ],
+      "commits": [
+        "c4319e9"
+      ]
     },
     {
       "date": "2026-04-22",
@@ -180,8 +333,14 @@
       "title_en": "Design system: light theme, tokens, mobile-first",
       "body_no": "Mørkt 'Bloomberg Terminal'-utseende byttet ut med høy-kontrast typografi-drevet system. Full :root-token-stakk for surfaces, borders, tekst, brand, semantiske farger, posisjon-farger, type-skala (Display 64 til Label 13px gulv), radii, skygger, spacing. Tabular-nums overalt der det står tall. Mobile-first med 768px og 480px breakpoints, sidebar blir drawer på mobil, ≥44px touch-targets på knapper og inputs.",
       "body_en": "Dark 'Bloomberg Terminal' look replaced with a high-contrast typography-driven system. Full :root token stack for surfaces, borders, text, brand, semantic colours, position colours, type scale (Display 64 to Label 13px floor), radii, shadows, spacing. Tabular-nums everywhere there's a number. Mobile-first with 768px and 480px breakpoints, sidebar becomes a drawer on phones, ≥44px touch targets on buttons and inputs.",
-      "tags": ["design-system", "tokens", "mobile"],
-      "commits": ["259c153"]
+      "tags": [
+        "design-system",
+        "tokens",
+        "mobile"
+      ],
+      "commits": [
+        "259c153"
+      ]
     },
     {
       "date": "2026-04-22",
@@ -190,8 +349,14 @@
       "title_en": "Architectural foundation for redesign",
       "body_no": "Plan/Live/Review-modus-switcher i sidebaren (senere erstattet av 5+2). Onboarding-gate er nå blokkerende — ingen auto-demo, brukeren må lime inn Team ID eller eksplisitt klikke demo. i18n-skjelett: t() / setLocale() helpers, NO + EN locale-strenger, NO/EN-toggle i header. Premium feature-flagg-stativ (multi_gw, mini_league_spy, ai_chat) — alle gratis nå, klar for billing senere.",
       "body_en": "Plan/Live/Review mode switcher in the sidebar (later replaced by 5+2). Onboarding gate is now blocking — no more auto-demo, user must paste Team ID or explicitly click demo. i18n skeleton: t() / setLocale() helpers, NO + EN locale strings, NO/EN toggle in header. Premium feature-flag scaffold (multi_gw, mini_league_spy, ai_chat) — all free today, wired for billing later.",
-      "tags": ["arkitektur", "i18n", "premium"],
-      "commits": ["25c616a"]
+      "tags": [
+        "arkitektur",
+        "i18n",
+        "premium"
+      ],
+      "commits": [
+        "25c616a"
+      ]
     }
   ]
 }

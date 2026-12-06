@@ -9,47 +9,31 @@ VAPID-nøklene genereres én gang og lagres som env-vars (VAPID_PRIVATE_KEY,
 VAPID_PUBLIC_KEY, VAPID_SUBJECT). Hvis ingen er satt, fungerer alt ellers
 som vanlig — push er bare disabled.
 
-Subscriptions lagres i SQLite (data/push_subs.db) keyed by FPL team_id +
+Subscriptions lagres via db.py (Postgres med DATABASE_URL, ellers SQLite data/push_subs.db) keyed by FPL team_id +
 endpoint. Bruker `pywebpush` for selve sendingen.
 """
 from __future__ import annotations
 
 import json
 import os
-import sqlite3
-import threading
-from pathlib import Path
 from typing import Any
 
-_LOCK = threading.Lock()
+from . import db
 
 
-def _data_dir() -> Path:
-    base = os.environ.get("FPL_DATA_DIR")
-    if base:
-        return Path(base)
-    return Path(__file__).resolve().parent.parent / "data"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS subscriptions (
+    team_id INTEGER NOT NULL,
+    endpoint TEXT NOT NULL,
+    keys_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (team_id, endpoint)
+)
+"""
 
 
-def _db_path() -> Path:
-    d = _data_dir()
-    d.mkdir(parents=True, exist_ok=True)
-    return d / "push_subs.db"
-
-
-def _conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(_db_path())
-    conn.row_factory = sqlite3.Row
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS subscriptions (
-            team_id INTEGER NOT NULL,
-            endpoint TEXT NOT NULL,
-            keys_json TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (team_id, endpoint)
-        )
-    """)
-    return conn
+def _conn():
+    return db.connect("push_subs", SCHEMA)
 
 
 def get_public_key() -> str | None:
@@ -67,7 +51,7 @@ def add_subscription(team_id: int, subscription: dict[str, Any]) -> None:
     keys = subscription.get("keys", {})
     if not endpoint or not keys:
         raise ValueError("Invalid subscription: missing endpoint or keys")
-    with _LOCK, _conn() as conn:
+    with _conn() as conn:
         conn.execute(
             "INSERT INTO subscriptions (team_id, endpoint, keys_json) VALUES (?, ?, ?) "
             "ON CONFLICT(team_id, endpoint) DO UPDATE SET keys_json = excluded.keys_json",
@@ -76,7 +60,7 @@ def add_subscription(team_id: int, subscription: dict[str, Any]) -> None:
 
 
 def remove_subscription(team_id: int, endpoint: str) -> None:
-    with _LOCK, _conn() as conn:
+    with _conn() as conn:
         conn.execute(
             "DELETE FROM subscriptions WHERE team_id = ? AND endpoint = ?",
             (team_id, endpoint),
@@ -84,16 +68,14 @@ def remove_subscription(team_id: int, endpoint: str) -> None:
 
 
 def list_subscriptions(team_id: int | None = None) -> list[dict[str, Any]]:
-    with _LOCK, _conn() as conn:
+    with _conn() as conn:
         if team_id is not None:
-            rows = conn.execute(
+            rows = conn.query(
                 "SELECT team_id, endpoint, keys_json FROM subscriptions WHERE team_id = ?",
                 (team_id,),
-            ).fetchall()
+            )
         else:
-            rows = conn.execute(
-                "SELECT team_id, endpoint, keys_json FROM subscriptions"
-            ).fetchall()
+            rows = conn.query("SELECT team_id, endpoint, keys_json FROM subscriptions")
     return [
         {"team_id": r["team_id"], "endpoint": r["endpoint"], "keys": json.loads(r["keys_json"])}
         for r in rows
@@ -108,7 +90,7 @@ def send_push(subscription: dict[str, Any], payload: dict[str, Any]) -> bool:
     if not is_enabled():
         return False
     try:
-        from pywebpush import webpush, WebPushException  # type: ignore
+        from pywebpush import webpush  # type: ignore
     except ImportError:
         return False
 

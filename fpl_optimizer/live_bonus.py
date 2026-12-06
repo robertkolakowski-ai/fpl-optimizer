@@ -20,9 +20,8 @@ from .api import make_client  # noqa: E402
 from collections import defaultdict
 from typing import Any
 
-import httpx
 
-from .api import fetch_live_gameweek, BASE_URL
+from .api import fetch_live_gameweek
 
 
 def project_bonus(

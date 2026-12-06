@@ -21,7 +21,6 @@ from .api import make_client  # noqa: E402
 
 from typing import Any
 
-import httpx
 
 from .backtest import _load_cache, _save_cache, fetch_element_summary
 from .models import Player

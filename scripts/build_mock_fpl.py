@@ -133,9 +133,9 @@ def build_teams(rows: list[dict], fallback: dict[int, dict]) -> list[dict]:
         fb = fallback.get(code, {})
 
         def pick(k: str, default: int) -> int:
-            v = _num(r.get(k, ""))
+            v = _num(r.get(k, ""))  # noqa: B023
             if not v:
-                v = _num(fb.get(k, "")) or default
+                v = _num(fb.get(k, "")) or default  # noqa: B023
             return int(v)
 
         teams.append({

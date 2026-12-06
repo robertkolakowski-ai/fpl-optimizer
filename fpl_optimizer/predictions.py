@@ -949,8 +949,6 @@ def predict_half_time_full_time(
     """
     h1_home = home_xg * 0.45
     h1_away = away_xg * 0.45
-    h2_home = home_xg * 0.55
-    h2_away = away_xg * 0.55
 
     max_g = 5
 
@@ -979,7 +977,6 @@ def predict_half_time_full_time(
         for ft_key in ("home", "draw", "away"):
             # Approximate: P(HT=x, FT=y) ≈ P(HT=x) * P(FT=y | HT=x)
             # Simplified: treat halves as roughly independent
-            h2_result = _half_probs(h2_home, h2_away)
             # P(FT=y) given HT=x: need the second half to produce the right overall
             # Simplification: P(HT=x) × P(FT=y) adjusted by consistency factor
             ht_p = ht_result[ht_key]

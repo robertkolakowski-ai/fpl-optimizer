@@ -3,7 +3,24 @@ services:
     name: fpl-optimizer
     runtime: python
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn fpl_optimizer.web:app --bind 0.0.0.0:$PORT
+    startCommand: gunicorn -c gunicorn.conf.py fpl_optimizer.web:app
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11"
+        value: "3.11.12"
+      # Admin/cron endpoints fail closed without this. Use the same value as
+      # the CRON_TOKEN GitHub secret (predictions-snapshot workflow).
+      - key: CRON_TOKEN
+        generateValue: true
+      # Persistent storage (prefs, watchlist, push subs). Any Postgres URL
+      # (Neon/Supabase/Render). Without it SQLite on the ephemeral disk is used.
+      - key: DATABASE_URL
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: WEB_CONCURRENCY
+        value: "2"

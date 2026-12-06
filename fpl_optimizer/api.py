@@ -271,12 +271,18 @@ def fetch_recent_minutes(client: httpx.Client, gameweeks: list[int]) -> dict[int
 
     One /event/{gw}/live call per GW (cheap). Used by the xPts minutes model.
     """
-    out: dict[int, tuple[list[int], list[int]]] = {}
-    for i, gw in enumerate(gameweeks):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _get(gw: int) -> dict:
         try:
-            live = fetch_live_gameweek(client, gw)
+            return fetch_live_gameweek(client, gw)
         except httpx.HTTPError:
-            continue
+            return {}
+
+    with ThreadPoolExecutor(max_workers=max(1, min(6, len(gameweeks)))) as pool:
+        lives = list(pool.map(_get, gameweeks))
+    out: dict[int, tuple[list[int], list[int]]] = {}
+    for i, live in enumerate(lives):
         for el in live.get("elements", []):
             st = el.get("stats") or {}
             mins, starts = out.setdefault(el["id"], ([0] * len(gameweeks), [0] * len(gameweeks)))

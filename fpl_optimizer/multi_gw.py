@@ -131,8 +131,6 @@ def recommend_chips(
     bench_players = [p for p in squad_players if p.id not in starting_xi_ids]
 
     squad_unavailable = [p for p in squad_players if not is_available(p)]
-    bench_unavailable = [p for p in bench_players if not is_available(p)]
-    bench_rotation = [p for p in bench_players if not has_reliable_minutes(p) and is_available(p)]
 
     window = range(current_gw.id, min(current_gw.id + 10, last_gw_id + 1))
 
@@ -506,7 +504,7 @@ def recommend_chips(
             if gw_id not in future_dgws:
                 wc_advice_gw = f"DGW coming in GW{future_dgws[0]} — WC to prepare"
             else:
-                wc_advice_gw = f"DGW this week — WC to maximize it"
+                wc_advice_gw = "DGW this week — WC to maximize it"
         else:
             wc_advice_gw = None
 

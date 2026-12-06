@@ -1,10 +1,12 @@
-httpx
-pulp
-pandas
-rich
-jinja2
-flask
-python-dotenv
-gunicorn
-pywebpush
-openpyxl
+# Runtime dependencies (Render installs this file). Upper bounds guard against
+# breaking majors (e.g. PuLP 4 API changes). Dev/test tools: requirements-dev.txt
+flask>=3.1,<4
+jinja2>=3.1,<4
+httpx>=0.28,<1
+pulp>=3.3,<4
+highspy>=1.7,<2
+gunicorn>=23,<28
+python-dotenv>=1.0,<2
+pywebpush>=2.0,<3
+rich>=13,<16
+psycopg[binary]>=3.2,<4   # only used when DATABASE_URL is set (persistent storage, K7)

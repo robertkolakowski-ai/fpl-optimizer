@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fpl_optimizer.analyzer import score_players
-from fpl_optimizer.models import Player, Squad
+from fpl_optimizer.models import Squad
 from fpl_optimizer.transfers import suggest_transfers
 
 

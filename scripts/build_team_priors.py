@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -244,11 +243,9 @@ def _extract_form_recent(wb) -> dict[str, dict]:
     for r in ws.iter_rows(min_row=3, values_only=True):
         if not r or len(r) < 6:
             continue
-        team = None
         for cell in r[:5]:
             s = str(cell or "").strip()
             if s and not s.replace(".", "").isdigit() and len(s) > 2:
-                team = _norm_name(s)
                 break
         # We don't have a clear schema for wdl form here — skip detailed extraction
         # Could be expanded later with a known schema.

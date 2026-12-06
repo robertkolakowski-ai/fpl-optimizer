@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8,<10
+ruff>=0.6,<1
+pandas>=2.2,<4      # scripts/ analysis only — not needed at runtime
+openpyxl>=3.1,<4    # scripts/build_team_priors.py

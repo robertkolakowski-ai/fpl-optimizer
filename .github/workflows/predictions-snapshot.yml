@@ -57,6 +57,7 @@ jobs:
       - name: Hit production endpoint
         env:
           APP_URL: ${{ secrets.APP_URL }}   # e.g. https://fpl.kolakowski.no
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}  # must match CRON_TOKEN on Render (admin endpoints fail closed)
         run: |
           set -e
           if [ -z "$APP_URL" ]; then
@@ -64,9 +65,9 @@ jobs:
             exit 1
           fi
           if [ "${{ steps.action.outputs.kind }}" = "refresh" ]; then
-            curl -fsS -X POST "$APP_URL/api/predictions/refresh-actuals" -H 'Content-Type: application/json' -d '{}'
+            curl -fsS -X POST "$APP_URL/api/predictions/refresh-actuals" -H 'Content-Type: application/json' -H "X-Cron-Token: $CRON_TOKEN" -d '{}'
           else
-            curl -fsS -X POST "$APP_URL/api/predictions/snapshot" -H 'Content-Type: application/json' -d '{}'
+            curl -fsS -X POST "$APP_URL/api/predictions/snapshot" -H 'Content-Type: application/json' -H "X-Cron-Token: $CRON_TOKEN" -d '{}'
           fi
           echo
           # Pull the full log to commit

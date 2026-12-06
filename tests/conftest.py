@@ -10,7 +10,7 @@ import pytest
 os.environ.setdefault("FPL_MOCK", "1")
 os.environ.setdefault("FPL_DATA_DIR", tempfile.mkdtemp(prefix="fpl-test-data-"))
 
-from fpl_optimizer.models import Fixture, Gameweek, Player, Squad, Team
+from fpl_optimizer.models import Fixture, Gameweek, Player, Team
 
 
 def _make_player(id: int, name: str, team: int, position: int, cost: float, **kw) -> Player:

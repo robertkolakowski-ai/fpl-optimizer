@@ -253,7 +253,7 @@ def run(season: Season, from_gw: int, to_gw: int, params: XptsParams, with_compo
             row[k] = f"{p.name} {truth[p.id]['points']}"
         per_gw.append(row)
         # Top-11 by prediction across eval set (pure ranking quality)
-        for k, fn in (("model", lambda p: model[p.id]), ("form", lambda p: p.form),
+        for k, fn in (("model", lambda p: model[p.id]), ("form", lambda p: p.form),  # noqa: B023
                       ("points_per_game", lambda p: p.points_per_game)):
             best = sorted(eval_set, key=fn, reverse=True)[:11]
             top11[k].append(statistics.fmean(truth[p.id]["points"] for p in best))

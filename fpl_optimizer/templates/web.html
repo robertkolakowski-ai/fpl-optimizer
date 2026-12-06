@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="no-theme-transition">
+<html lang="nb" class="no-theme-transition">
 <head>
 <script>
   // Tema-init MÅ skje før resten av siden rendres for å unngå "flash of wrong theme" (FOUC).
@@ -7,6 +7,10 @@
   (function initTheme() {
     var saved = null;
     try { saved = localStorage.getItem('fpl_theme'); } catch(e) {}
+    try {
+      var loc = localStorage.getItem('fpl_locale');
+      if (loc) document.documentElement.lang = (loc === 'no' ? 'nb' : loc);
+    } catch(e) {}
     if (saved === 'dark' || saved === 'light') {
       document.documentElement.setAttribute('data-theme', saved);
     }
@@ -27,7 +31,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="FPL Optimizer">
-<link rel="apple-touch-icon" href="/static/icon-192.svg">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<meta name="description" content="Forklarbar FPL-rådgiver: xPts-modell, transfer-planlegger, kaptein, chips og liga — vi viser hvorfor, ikke bare hva.">
 <script>
   // Registrer service worker — kun hvis støttet og vi er på HTTPS (eller localhost).
   if ('serviceWorker' in navigator) {
@@ -95,7 +101,7 @@
 
     /* Semantic */
     --ok:       #2F7D4E;  --ok-tint:    #DDEEDF;
-    --warn:     #B5651D;  --warn-tint:  --brand-accent-tint;
+    --warn:     #B5651D;  --warn-tint:  var(--brand-accent-tint);
     --danger:   #B23A3A;  --danger-tint:#F5DBDB;
     --info:     #2C5E8A;  --info-tint:  #D7E5F1;
 
@@ -166,7 +172,7 @@
     --brand-accent-tint:  #4A3520;
 
     --ok-tint:    #1B3A24;
-    --warn-tint:  --brand-accent-tint;
+    --warn-tint:  var(--brand-accent-tint);
     --danger-tint:#3A1F1F;
     --info-tint:  #1F2A3D;
 
@@ -193,7 +199,7 @@
       --brand-primary-tint: #3D2B0F;
       --brand-accent-tint:  #4A3520;
       --ok-tint:    #1B3A24;
-      --warn-tint:  --brand-accent-tint;
+      --warn-tint:  var(--brand-accent-tint);
       --danger-tint:#3A1F1F;
       --info-tint:  #1F2A3D;
       --shadow-1: 0 1px 2px rgba(0,0,0,0.5), 0 1px 1px rgba(0,0,0,0.3);
@@ -1505,7 +1511,8 @@
       -webkit-tap-highlight-color: transparent;
     }
     .bottom-nav button.active { color: var(--brand-primary); }
-    .bn-icon { font-size: 1.3rem; line-height: 1; }
+    .bn-icon { font-size: 1.3rem; line-height: 1; display: inline-flex; }
+    .bottom-nav button { min-height: 48px; }
     .bn-label { font-size: 0.62rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
 
     /* More menu slide-up */
@@ -1536,6 +1543,9 @@
       -webkit-tap-highlight-color: transparent;
     }
     .mm-item:hover, .mm-item:active { color: var(--text-strong); background: var(--bg-subtle); }
+    button.mm-item { width: 100%; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+    .mm-item:focus-visible, .mm-close:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: -2px; }
+    .more-menu-mobile[hidden], .more-menu-overlay[hidden] { display: none !important; }
     .mm-item .mm-icon { font-size: 1rem; width: 1.4rem; text-align: center; flex-shrink: 0; }
     .mm-divider { height: 1px; background: var(--bg-subtle); margin: 0.3rem 1rem; }
 
@@ -2852,9 +2862,7 @@
 </style>
 </head>
 <body>
-<a href="#main-content" class="skip-link">Hopp til hovedinnhold</a>
-
-<a href="#main-content" class="skip-link">Skip to content</a>
+<a href="#main-content" class="skip-link" data-i18n="skip_to_content">Hopp til hovedinnhold</a>
 
 <!-- Mobile top bar -->
 <div class="mobile-topbar">
@@ -4884,6 +4892,34 @@ const $ = id => document.getElementById(id);
 const _ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
 function escapeHtml(v) { return v == null ? '' : String(v).replace(/[&<>"'`]/g, c => _ESC[c]); }
 const esc = escapeHtml;
+
+// ---- Eier-token for lag-ID-skrivinger (innstillinger, følgeliste, push) ----
+// Første skriving for et lag-ID gir et tilfeldig token som lagres på enheten;
+// senere skrivinger må sende det, så fremmede ikke kan endre andres innstillinger.
+(function installOwnerTokenFetch() {
+  const origFetch = window.fetch.bind(window);
+  const OWNER_RE = /\/api\/(user-prefs\/(\d+)|push\/(un)?subscribe)/;
+  window.fetch = async function (input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const method = ((init && init.method) || 'GET').toUpperCase();
+    const m = url.match(OWNER_RE);
+    if (!m || method === 'GET') return origFetch(input, init);
+    let teamId = m[2];
+    if (!teamId && init && typeof init.body === 'string') {
+      try { teamId = String(JSON.parse(init.body).team_id || ''); } catch (e) { /* ikke JSON */ }
+    }
+    const key = teamId ? `fpl_owner_${teamId}` : null;
+    const headers = new Headers((init && init.headers) || {});
+    try { const tok = key && localStorage.getItem(key); if (tok) headers.set('X-Owner-Token', tok); } catch (e) {}
+    const resp = await origFetch(input, Object.assign({}, init, { headers }));
+    const newTok = resp.headers.get('X-Owner-Token');
+    if (newTok && key) { try { localStorage.setItem(key, newTok); } catch (e) {} }
+    if (resp.status === 403 && typeof showToast === 'function') {
+      showToast(currentLocale === 'no' ? 'Dette lag-ID-et er knyttet til en annen enhet.' : 'This team ID is linked to another device.', 4000);
+    }
+    return resp;
+  };
+})();
 // Tagged template: html`<b>${navn}</b>` escaper alle interpolerte verdier (bruk raw() for trygg markup)
 function raw(s) { return { __raw: String(s) }; }
 function html(strings, ...vals) {
@@ -5456,7 +5492,7 @@ async function renderTeamNews() {
   items.innerHTML = news.slice(0, 6).map(p => {
     const c = p.chance;
     const tone = c === 0 ? 'danger' : (c != null && c < 75 ? 'warn' : '');
-    const text = p.news ? `${p.name}: ${p.news}` : `${p.name}: ${c}% ${currentLocale==='no'?'klar':'fit'}`;
+    const text = p.news ? `${p.name}: ${esc(p.news)}` : `${p.name}: ${c}% ${currentLocale==='no'?'klar':'fit'}`;
     return `<span class="tn-item ${tone}">${text}</span>`;
   }).join('');
 }
@@ -5831,8 +5867,8 @@ async function loadStrategicAdvice() {
         // Høyt rangert i ligaen, sluttspurt
         headline = isNo?'Beskytt ledelsen — match rivalene':'Protect your lead — match the rivals';
         body = isNo
-          ? `Du står ${leagueRank}. av ${leagueSize} i <strong>${leagueName}</strong> med ${remaining} GW igjen. <strong>Hva som vinner herfra:</strong> ikke ta unødvendig risiko. Når topp-spillerne har klart bedre <em>form og kamper</em> enn alternativene, velg dem og match rivalene over deg. Differensial-gambling kan koste deg posisjonen — bare ta sjanser når du står flere poeng bak en konkret rival.`
-          : `You sit ${leagueRank} of ${leagueSize} in <strong>${leagueName}</strong> with ${remaining} GWs left. <strong>What wins from here:</strong> avoid unnecessary risk. When top players clearly outperform on <em>form and fixtures</em>, pick them and match the rivals above you. Differential gambles can cost you the position — only take risks when you trail a specific rival by several points.`;
+          ? `Du står ${leagueRank}. av ${leagueSize} i <strong>${esc(leagueName)}</strong> med ${remaining} GW igjen. <strong>Hva som vinner herfra:</strong> ikke ta unødvendig risiko. Når topp-spillerne har klart bedre <em>form og kamper</em> enn alternativene, velg dem og match rivalene over deg. Differensial-gambling kan koste deg posisjonen — bare ta sjanser når du står flere poeng bak en konkret rival.`
+          : `You sit ${leagueRank} of ${leagueSize} in <strong>${esc(leagueName)}</strong> with ${remaining} GWs left. <strong>What wins from here:</strong> avoid unnecessary risk. When top players clearly outperform on <em>form and fixtures</em>, pick them and match the rivals above you. Differential gambles can cost you the position — only take risks when you trail a specific rival by several points.`;
       } else if (pct <= 50) {
         headline = isNo?'Topp-3 er innen rekkevidde — spiss laget':'Top-3 is within reach — sharpen the squad';
         body = isNo
@@ -5976,7 +6012,7 @@ async function loadLiveBattle() {
           ? (isNo ? `leder med ${delta}` : `ahead by ${delta}`)
           : (isNo ? `taper med ${Math.abs(delta)}` : `behind by ${Math.abs(delta)}`);
       return `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border-subtle);">
-        <span style="font-weight:500;">${r.manager_name}</span>
+        <span style="font-weight:500;">${esc(r.manager_name)}</span>
         <span style="display:flex;gap:var(--sp-2);align-items:center;">
           <span style="font-family:var(--font-mono);color:var(--text-muted);">${r.gw_points || 0} pts</span>
           <span style="color:${color};font-weight:600;font-size:var(--fs-label);min-width:90px;text-align:right;">${sign}${tied ? '' : Math.abs(delta) + ' '}${text.replace(String(delta), '')}</span>
@@ -6201,7 +6237,7 @@ function tileHtml(p, isBench) {
   return `
     <div class="${cls}" draggable="true" data-id="${p.element}" data-pos="${p.position}" data-bench="${isBench?1:0}" onclick="openPlayerExplain(${p.element})">
       <span class="pp-pos-stripe" style="background:${primary};"></span>
-      ${cap}${news}
+      ${cap}${esc(news)}
       ${photoHtml}
       <div class="pp-name">${p.name || ''}</div>
       <div class="pp-pts">${(p.points || 0).toFixed(1)}</div>
@@ -6929,7 +6965,7 @@ function renderLigaRivals() {
     return `
       <div class="liga-rival-row ${isYou?'is-you':''}" onclick="openRivalCompare(${s.entry})">
         <span class="lrr-rank">#${s.rank || i+1}</span>
-        <span class="lrr-name">${s.manager_name || '—'}<span class="lrr-team">${s.team_name || ''}</span></span>
+        <span class="lrr-name">${esc(s.manager_name || '—')}<span class="lrr-team">${esc(s.team_name || '')}</span></span>
         <span class="lrr-pts">${pts}</span>
         <span class="lrr-delta ${dCls}">${isYou?'—':(delta >= 0 ? '+' : '')+delta}</span>
       </div>`;
@@ -7946,7 +7982,7 @@ function explainCaptain(p) {
       ? ` <span style="color:var(--warn);">⚠ Rotasjonsrisiko — sjekk laguttak fredag.</span>`
       : ` <span style="color:var(--warn);">⚠ Rotation risk — check Friday lineup.</span>`;
   } else if (p.news) {
-    riskNote = isNo ? ` <span style="color:var(--warn);">⚠ ${p.news}</span>` : ` <span style="color:var(--warn);">⚠ ${p.news}</span>`;
+    riskNote = isNo ? ` <span style="color:var(--warn);">⚠ ${esc(p.news)}</span>` : ` <span style="color:var(--warn);">⚠ ${esc(p.news)}</span>`;
   }
 
   const lead = parts.join(', ');
@@ -8316,7 +8352,9 @@ function syncModeToNav() {}
 // ==================== I18N (Phase 1.3) ====================
 const I18N = {
   no: {
+    'skip_to_content':'Hopp til hovedinnhold',
     // Nav
+    'nav.explore':'Utforsk',
     'nav.home':'Hjem','nav.plan':'Plan','nav.captain':'Kaptein','nav.league':'Liga','nav.archive':'Arkiv',
     'nav.player':'Spiller','nav.settings':'Innstillinger','nav.guide':'Guide','nav.changelog':'Hva er nytt',
     'changelog.eyebrow':'HVA ER NYTT',
@@ -8382,6 +8420,8 @@ const I18N = {
     'settings.advanced':'Avansert',
   },
   en: {
+    'skip_to_content':'Skip to main content',
+    'nav.explore':'Explore',
     'nav.home':'Home','nav.plan':'Plan','nav.captain':'Captain','nav.league':'League','nav.archive':'Archive',
     'nav.player':'Player','nav.settings':'Settings','nav.guide':'Guide','nav.changelog':"What's new",
     'changelog.eyebrow':"WHAT'S NEW",
@@ -8469,7 +8509,7 @@ function setLocale(loc) {
 }
 // Apply translations on initial load (after DOM is ready below this script — script lives at end of body)
 document.addEventListener('DOMContentLoaded', () => {
-  document.documentElement.lang = currentLocale;
+  document.documentElement.lang = currentLocale === 'no' ? 'nb' : currentLocale;
   applyTranslations();
   document.querySelectorAll('.locale-btn').forEach(b => b.classList.toggle('active', b.dataset.locale === currentLocale));
 });
@@ -8540,28 +8580,128 @@ function toggleSidebar() {
   overlay.classList.toggle('active');
 }
 
-function toggleMoreMenu() {
-  // P0 (2026-05): More-menu is part of the legacy nav surface area. If
-  // legacy_nav is off (default), redirect users to Settings instead of
-  // exposing the full legacy tool list.
-  if (typeof isFeatureEnabled === 'function' && !isFeatureEnabled('legacy_nav')) {
-    switchNav('nav-settings');
-    return;
-  }
+// ---------------------------------------------------------------------------
+// Tilgjengelige dialoger: fokusfelle, Escape lukker, fokus tilbake til åpner.
+// Brukes av Utforsk-arket og modalene (spiller/sammenlign).
+// ---------------------------------------------------------------------------
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const _dialogStack = [];
+function trapFocus(container, opts = {}) {
+  if (!container) return () => {};
+  const opener = document.activeElement;
+  const onKey = (e) => {
+    if (_dialogStack[_dialogStack.length - 1] !== entry) return;
+    if (e.key === 'Escape') { e.preventDefault(); if (opts.onEscape) opts.onEscape(); return; }
+    if (e.key !== 'Tab') return;
+    const items = [...container.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null || el === document.activeElement);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  const entry = { container, release: null };
+  document.addEventListener('keydown', onKey, true);
+  _dialogStack.push(entry);
+  setTimeout(() => {
+    const target = container.querySelector('[autofocus]') || container.querySelector(FOCUSABLE);
+    if (target) target.focus({ preventScroll: true });
+  }, 30);
+  entry.release = (restore = true) => {
+    document.removeEventListener('keydown', onKey, true);
+    const i = _dialogStack.indexOf(entry); if (i >= 0) _dialogStack.splice(i, 1);
+    if (restore && opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus({ preventScroll: true });
+  };
+  return entry.release;
+}
+
+let _moreMenuRelease = null;
+function toggleMoreMenu(force) {
   const menu = $('more-menu');
   const overlay = $('more-menu-overlay');
   const btn = $('bn-more-btn');
+  if (!menu) return;
   const isOpen = menu.classList.contains('active');
-  if (isOpen) {
-    menu.classList.remove('active');
-    overlay.classList.remove('active');
-    if (btn) btn.classList.remove('active');
+  const open = typeof force === 'boolean' ? force : !isOpen;
+  if (open === isOpen) return;
+  if (open) {
+    menu.hidden = false; if (overlay) overlay.hidden = false;
+    menu.classList.add('active'); if (overlay) overlay.classList.add('active');
+    if (btn) { btn.classList.add('active'); btn.setAttribute('aria-expanded', 'true'); }
+    _moreMenuRelease = trapFocus(menu, { onEscape: () => toggleMoreMenu(false) });
   } else {
-    menu.classList.add('active');
-    overlay.classList.add('active');
-    if (btn) btn.classList.add('active');
+    menu.classList.remove('active'); if (overlay) overlay.classList.remove('active');
+    menu.hidden = true;
+    if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); }
+    if (_moreMenuRelease) { const r = _moreMenuRelease; _moreMenuRelease = null; r(); }
   }
 }
+
+// Bunnmeny-fane for et panel: primærfanene matches direkte, alt annet hører
+// til «Utforsk» (tidligere ble f.eks. liga-sider merket som «Plan» — K9).
+const BOTTOM_TABS = {
+  'nav-dashboard': 'home', 'nav-team-live': 'home', 'nav-gw-cockpit': 'home',
+  'nav-transfers-optimizer': 'plan', 'nav-transfers-planner': 'plan', 'nav-transfers-multigw': 'plan',
+  'nav-transfers-chips': 'plan', 'nav-transfers-suggestions': 'plan', 'nav-transfers-gain': 'plan',
+  'nav-team-myteam': 'plan',
+  'nav-news-captain': 'captain',
+  'nav-leagues-standings': 'league', 'nav-leagues-rival': 'league', 'nav-league-diff': 'league',
+  'nav-news-ranksim': 'league',
+};
+function bottomTabFor(panelId) { return BOTTOM_TABS[panelId] || 'explore'; }
+
+// ---------------------------------------------------------------------------
+// Hash-ruting: #/kaptein, #/plan, #/liga, #/p/<panel> — delbare dyplenker,
+// tilbake-knapp fungerer, og PWA-snarveier treffer riktig flate.
+// ---------------------------------------------------------------------------
+const ROUTE_ALIASES = {
+  'hjem': 'nav-dashboard', 'home': 'nav-dashboard',
+  'plan': 'nav-transfers-optimizer', 'lag': 'nav-team-myteam', 'team': 'nav-team-myteam',
+  'kaptein': 'nav-news-captain', 'captain': 'nav-news-captain',
+  'liga': 'nav-leagues-standings', 'league': 'nav-leagues-standings',
+  'live': 'nav-team-live', 'chips': 'nav-transfers-chips', 'multi-gw': 'nav-transfers-multigw',
+  'spillere': 'nav-playerstats-table', 'players': 'nav-playerstats-table',
+  'arkiv': 'nav-season-history', 'innstillinger': 'nav-settings', 'settings': 'nav-settings',
+  'nytt': 'nav-changelog',
+};
+const PANEL_TO_ROUTE = {};
+Object.entries(ROUTE_ALIASES).forEach(([slug, id]) => { if (!PANEL_TO_ROUTE[id]) PANEL_TO_ROUTE[id] = slug; });
+function routeForPanel(panelId) {
+  return PANEL_TO_ROUTE[panelId] ? `#/${PANEL_TO_ROUTE[panelId]}` : `#/p/${panelId.replace(/^nav-/, '')}`;
+}
+function panelForHash(hash) {
+  const h = (hash || '').replace(/^#\/?/, '');
+  if (!h) return null;
+  if (h.startsWith('p/')) {
+    const id = 'nav-' + h.slice(2).replace(/[^\w-]/g, '');
+    return document.getElementById(id) ? id : null;
+  }
+  const id = ROUTE_ALIASES[h.split('/')[0].toLowerCase()];
+  return id && document.getElementById(id) ? id : null;
+}
+let _routing = false;
+let _routerReady = false;  // ikke skriv hash før oppstartsrutingen er avgjort
+function syncHash(panelId) {
+  if (_routing || !_routerReady) return;
+  const want = routeForPanel(panelId);
+  if (location.hash === want) return;
+  if (!location.hash || !location.hash.startsWith('#/')) history.replaceState({ panel: panelId }, '', want);
+  else history.pushState({ panel: panelId }, '', want);
+}
+window.addEventListener('popstate', () => {
+  // Vanlige ankerlenker (#main-content o.l.) er ikke ruter — ignorer dem.
+  if (location.hash && !location.hash.startsWith('#/')) return;
+  const id = panelForHash(location.hash) || 'nav-dashboard';
+  const active = document.querySelector('.nav-panel.active');
+  if (active && active.id === id) return;
+  _routing = true; try { switchNav(id); } finally { _routing = false; }
+});
+window.addEventListener('hashchange', () => {
+  const id = panelForHash(location.hash);
+  if (!id) return;
+  const active = document.querySelector('.nav-panel.active');
+  if (active && active.id === id) return;
+  _routing = true; try { switchNav(id); } finally { _routing = false; }
+});
 
 function toggleSidebarSub(subId, parentItem) {
   const sub = $(subId);
@@ -8720,38 +8860,19 @@ function switchNav(panelId) {
   // Close mobile sidebar & more menu
   $('sidebar').classList.remove('open');
   $('sidebar-overlay').classList.remove('active');
-  const moreMenu = $('more-menu');
-  if (moreMenu && moreMenu.classList.contains('active')) {
-    moreMenu.classList.remove('active');
-    $('more-menu-overlay').classList.remove('active');
-    const moreBtn = $('bn-more-btn');
-    if (moreBtn) moreBtn.classList.remove('active');
-  }
+  toggleMoreMenu(false);
 
-  // Update bottom nav active state — map sub-pages to parent tab
-  const bnMap = {
-    'nav-dashboard': 'nav-dashboard',
-    'nav-team-live': 'nav-dashboard', 'nav-team-myteam': 'nav-dashboard',
-    'nav-news-captain': 'nav-dashboard',
-    'nav-transfers-planner': 'nav-transfers-planner', 'nav-transfers-suggestions': 'nav-transfers-planner',
-    'nav-transfers-optimizer': 'nav-transfers-planner', 'nav-transfers-multigw': 'nav-transfers-planner',
-    'nav-transfers-chips': 'nav-transfers-planner', 'nav-transfers-gain': 'nav-transfers-planner',
-    'nav-leagues-standings': 'nav-transfers-planner', 'nav-leagues-rival': 'nav-transfers-planner',
-    'nav-fixtures-fdr': 'nav-fixtures-fdr', 'nav-fixtures-schedule': 'nav-fixtures-fdr',
-    'nav-fixtures-list': 'nav-fixtures-fdr', 'nav-fixtures-swing': 'nav-fixtures-fdr',
-    'nav-playerstats-table': 'nav-playerstats-table', 'nav-playerstats-opta': 'nav-playerstats-table',
-    'nav-playerstats-compare': 'nav-playerstats-table',
-    'nav-match-centre': 'nav-match-centre', 'nav-match-detail': 'nav-match-centre',
-    'nav-bet-builder': 'nav-match-centre', 'nav-prediction-tracker': 'nav-match-centre',
-    'nav-set-pieces': 'nav-playerstats-table', 'nav-lineup-predictor': 'nav-playerstats-table',
-    'nav-season-history': 'nav-dashboard', 'nav-league-diff': 'nav-transfers-planner',
-  };
-  document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.remove('active'));
-  const bnTarget = bnMap[panelId];
-  if (bnTarget) {
-    const bnBtn = document.querySelector(`.bottom-nav button[data-nav="${bnTarget}"]`);
-    if (bnBtn) bnBtn.classList.add('active');
-  }
+  // Update bottom nav active state (primærfaner, ellers «Utforsk»)
+  const tab = bottomTabFor(panelId);
+  document.querySelectorAll('.bottom-nav button').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.sidebar-item[data-nav]').forEach(i => {
+    if (i.classList.contains('active')) i.setAttribute('aria-current', 'page'); else i.removeAttribute('aria-current');
+  });
+  syncHash(panelId);
 
   // Lazy load data
   if (panelId === 'nav-playerstats-table' && !AppState._loaded.players) loadMetadata().then(() => loadPlayers());
@@ -8851,7 +8972,7 @@ function loadDashboard() {
           <div class="dc-badge">${photoHtml}</div>
           <div class="dc-info">
             <div class="dc-name">${captain.name}</div>
-            <div class="dc-meta">${captain.team_name} &middot; ${captain.position_name} &middot; ${captain.multiplier}x</div>
+            <div class="dc-meta">${esc(captain.team_name)} &middot; ${captain.position_name} &middot; ${captain.multiplier}x</div>
           </div>
           <div class="dc-pts">${captain.live_points}</div>
         </div>`;
@@ -8923,7 +9044,7 @@ function loadDashboard() {
             <div class="ni-status ${statusClass}"></div>
             <div class="ni-info">
               <div class="ni-name">${p.name}${inSquad ? ' <span style="color:var(--info);font-size:0.65rem;">MY TEAM</span>' : ''}</div>
-              <div class="ni-text">${p.news}</div>
+              <div class="ni-text">${esc(p.news)}</div>
             </div>
             <div class="ni-chance" style="color:${statusClass === 'red' ? 'var(--danger)' : statusClass === 'yellow' ? 'var(--warn)' : 'var(--ok)'}">${chanceText}</div>
           </div>`;
@@ -9038,11 +9159,11 @@ function renderRecentUsers() {
   section.style.display = '';
   container.innerHTML = list.map(u => {
     const isCurrent = AppState.userId === u.id ? ' current' : '';
-    return `<div class="recent-user-item${isCurrent}" onclick="selectRecentUser(${u.id})">
-      <span class="ru-name">${u.name}</span>
-      <span class="ru-team">${u.teamName}</span>
+    return `<div class="recent-user-item${isCurrent}" onclick="selectRecentUser(${Number(u.id)})">
+      <span class="ru-name">${esc(u.name)}</span>
+      <span class="ru-team">${esc(u.teamName)}</span>
       <span class="ru-id">#${u.id}</span>
-      <span class="ru-remove" onclick="removeRecentUser(${u.id}, event)" title="Remove">&times;</span>
+      <span class="ru-remove" onclick="removeRecentUser(${Number(u.id)}, event)" title="Remove">&times;</span>
     </div>`;
   }).join('');
 }
@@ -9114,10 +9235,16 @@ updateThemeToggleLabel();
   const savedMatchSort = loadPref('fpl_match_sort', null);
   if (savedMatchSort) { const sel = $('match-sort'); if (sel) sel.value = savedMatchSort; }
 
-  // Restore last panel (only if user is connected — otherwise dashboard is fine)
-  if (saved) {
-    const lastPanel = loadPref('fpl_last_panel', null);
-    if (lastPanel && lastPanel !== 'nav-dashboard') {
+  // Dyplenke i URL vinner over sist brukte panel
+  const hashPanel = panelForHash(location.hash);
+  if (hashPanel) {
+    setTimeout(() => {
+      _routing = true; try { switchNav(hashPanel); } finally { _routing = false; _routerReady = true; }
+    }, 150);
+  } else {
+    _routerReady = true;
+    const lastPanel = saved ? loadPref('fpl_last_panel', null) : null;
+    if (lastPanel && lastPanel !== 'nav-dashboard' && document.getElementById(lastPanel)) {
       setTimeout(() => switchNav(lastPanel), 200);
     }
   }
@@ -9427,11 +9554,11 @@ async function loadLeague(leagueId, chipEl) {
     $('league-title-text').textContent = data.league_name;
     $('league-body').innerHTML = data.standings.map(s => `<tr>
       <td>${s.rank}</td>
-      <td>${s.manager_name}</td>
-      <td>${s.team_name}</td>
+      <td>${esc(s.manager_name)}</td>
+      <td>${esc(s.team_name)}</td>
       <td class="right">${s.gw_points}</td>
       <td class="right score">${s.total_points}</td>
-      <td>${AppState.userId ? `<span class="btn-outline" onclick="loadRival(${s.rank}, '${s.manager_name.replace(/'/g, "\\'")}', event)" style="font-size:0.7rem;padding:0.15rem 0.4rem;">vs</span>` : ''}</td>
+      <td>${AppState.userId ? `<span class="btn-outline" data-rival-name="${esc(s.manager_name)}" onclick="loadRival(${Number(s.rank)}, this.dataset.rivalName, event)" style="font-size:0.7rem;padding:0.15rem 0.4rem;">vs</span>` : ''}</td>
     </tr>`).join('');
     tableEl.classList.remove('hidden');
     applyCardLabels(tableEl);
@@ -10060,7 +10187,7 @@ function liveCard(p, isBench, benchOrder) {
 
   const kitHtml = kitImg(p.team, p.position === 1, 24);
 
-  return `<div class="live-card${isBench ? ' bench' : ''}" draggable="true" data-player-id="${p.id}" data-is-bench="${isBench}" data-position="${p.position}" data-team="${p.team_name}" data-is-captain="${!!p.is_captain}" data-is-vice="${!!p.is_vice_captain}" style="--team-color:${teamColor}" onclick="handleCaptainClick(${p.id})">
+  return `<div class="live-card${isBench ? ' bench' : ''}" draggable="true" data-player-id="${p.id}" data-is-bench="${isBench}" data-position="${p.position}" data-team="${esc(p.team_name)}" data-is-captain="${!!p.is_captain}" data-is-vice="${!!p.is_vice_captain}" style="--team-color:${teamColor}" onclick="handleCaptainClick(${p.id})">
     ${badge}${injuryHtml}${autoSubHtml}
     <div class="lp-photo">${kitHtml || photoHtml}</div>
     <div class="lp-name"><span style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;" onclick="event.stopPropagation();openPlayerModal(${p.id})">${p.name}</span></div>
@@ -10310,7 +10437,7 @@ async function loadFDR() {
     html += '</tr></thead><tbody>';
 
     data.rows.forEach(row => {
-      html += `<tr><td class="team-col">${row.team_name}</td>`;
+      html += `<tr><td class="team-col">${esc(row.team_name)}</td>`;
       row.gws.forEach(fxList => {
         if (fxList.length === 0) {
           html += '<td>-</td>';
@@ -10348,7 +10475,7 @@ async function loadCaptainPicks() {
     $('captain-body').innerHTML = data.picks.map((p, i) => `<tr${i === 0 ? ' class="top-pick"' : ''}>
       <td>${i === 0 ? '<span style="color:var(--brand-primary);font-weight:700">1</span>' : i + 1}</td>
       <td><strong>${playerLink(p)}</strong></td>
-      <td>${p.team_name}</td>
+      <td>${esc(p.team_name)}</td>
       <td class="pos">${p.position_name}</td>
       <td class="right">${p.form.toFixed(1)}</td>
       <td class="right">${p.points_per_game.toFixed(1)}</td>
@@ -10461,7 +10588,7 @@ function priceCard(p, isRiser) {
   return `<div class="price-card">
     <div class="player-info">
       <div class="player-name">${p.name}${changed ? ` <span style="font-size:0.75rem;color:${p.cost_change_event > 0 ? 'var(--ok)' : 'var(--danger)'}">(${p.cost_change_event > 0 ? '+' : ''}${(p.cost_change_event / 10).toFixed(1)})</span>` : ''}</div>
-      <div class="player-meta">${p.team_name} &middot; ${p.position_name} &middot; ${p.cost.toFixed(1)}M &middot; ${p.selected_by_percent}%</div>
+      <div class="player-meta">${esc(p.team_name)} &middot; ${p.position_name} &middot; ${p.cost.toFixed(1)}M &middot; ${p.selected_by_percent}%</div>
     </div>
     <div class="transfer-stat">
       <div class="${cls}" style="font-size:0.9rem;">${net > 0 ? '+' : ''}${net.toLocaleString()}</div>
@@ -10486,7 +10613,7 @@ async function loadDifferentials() {
     $('diff-body').innerHTML = data.differentials.map((p, i) => `<tr>
       <td>${i + 1}</td>
       <td><strong>${p.name}</strong></td>
-      <td>${p.team_name}</td>
+      <td>${esc(p.team_name)}</td>
       <td class="pos">${p.position_name}</td>
       <td class="right cost">${p.cost.toFixed(1)}</td>
       <td class="right">${p.total_points}</td>
@@ -10523,7 +10650,7 @@ async function loadRotationRisk() {
       const color = p.rotation_risk >= 0.6 ? 'var(--danger)' : p.rotation_risk >= 0.4 ? 'var(--warn)' : '#888';
       return `<tr>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td class="pos">${p.position_name}</td>
         <td class="right" style="color:${color};font-weight:bold">${riskPct}%</td>
         <td class="right">${p.starts}</td>
@@ -10531,7 +10658,7 @@ async function loadRotationRisk() {
         <td class="right">${p.chance_of_playing !== null ? p.chance_of_playing + '%' : '-'}</td>
         <td class="right">${p.form.toFixed(1)}</td>
         <td class="right">${p.total_points}</td>
-        <td style="font-size:0.72rem;color:var(--text-muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.news || '-'}</td>
+        <td style="font-size:0.72rem;color:var(--text-muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.news || '-')}</td>
       </tr>`;
     }).join('');
     $('rotation-table').classList.remove('hidden');
@@ -10564,7 +10691,7 @@ async function compareSearch() {
   const lower = q.toLowerCase();
   const matches = allPlayersCache.filter(p => p.name.toLowerCase().includes(lower)).slice(0, 8);
   $('compare-results').innerHTML = matches.map(p =>
-    `<div class="compare-pick" onclick="addCompare(${p.id}, '${p.name.replace(/'/g, "\\'")}')">${p.name} <span style="color:var(--text-muted);font-size:0.72rem;">${p.team_name} ${p.position_name}</span></div>`
+    `<div class="compare-pick" onclick="addCompare(${p.id}, '${p.name.replace(/'/g, "\\'")}')">${p.name} <span style="color:var(--text-muted);font-size:0.72rem;">${esc(p.team_name)} ${p.position_name}</span></div>`
   ).join('');
 }
 
@@ -10938,7 +11065,7 @@ function playerRowHtml(p) {
       <td class="score">${p.total_points}</td>
       <td class="pos">${p.position_name}</td>
       <td>${playerLink(p)}</td>
-      <td>${p.team_name}</td>
+      <td>${esc(p.team_name)}</td>
       <td class="right cost">${p.cost.toFixed(1)}</td>
       <td class="right">${p.xG.toFixed(2)}</td>
       <td class="right">${p.xA.toFixed(2)}</td>
@@ -10954,7 +11081,7 @@ function playerRowHtml(p) {
     <td class="score">${p.total_points}</td>
     <td class="pos">${p.position_name}</td>
     <td>${playerLink(p)}</td>
-    <td>${p.team_name}</td>
+    <td>${esc(p.team_name)}</td>
     <td class="right cost">${p.cost.toFixed(1)}</td>
     <td class="right">${p.form.toFixed(1)}</td>
     <td class="right">${p.goals}</td>
@@ -11523,7 +11650,7 @@ function renderTransferPlanner() {
         <div class="tp-photo">${photoHtml}</div>
         <div class="tp-info">
           <div class="tp-name">${playerLink(p)} ${injuryFlag} ${priceIndicator}</div>
-          <div class="tp-meta">${p.team_name} &middot; ${p.cost.toFixed(1)}M &middot; ${p.selected_by_percent}% own &middot; Form: ${p.form}</div>
+          <div class="tp-meta">${esc(p.team_name)} &middot; ${p.cost.toFixed(1)}M &middot; ${p.selected_by_percent}% own &middot; Form: ${p.form}</div>
         </div>
         <div class="tp-stats">
           <span class="score">${p.composite_score}</span>
@@ -11538,7 +11665,7 @@ function renderTransferPlanner() {
         <div class="tp-photo">${p.photo ? `<img src="${PHOTO_BASE}${p.photo}.png" onerror="this.parentElement.innerHTML='&#9917;'" style="width:100%;height:100%;object-fit:cover;object-position:top;">` : '&#9917;'}</div>
         <div class="tp-info">
           <div class="tp-name">${playerLink(p)} <span style="color:var(--ok);font-size:0.65rem;">NEW</span></div>
-          <div class="tp-meta">${p.team_name} &middot; ${p.cost.toFixed(1)}M &middot; ${p.selected_by_percent}% own &middot; Form: ${p.form}</div>
+          <div class="tp-meta">${esc(p.team_name)} &middot; ${p.cost.toFixed(1)}M &middot; ${p.selected_by_percent}% own &middot; Form: ${p.form}</div>
         </div>
         <div class="tp-stats"><span class="score">${p.composite_score}</span></div>
       </div>`;
@@ -11654,7 +11781,7 @@ function filterReplacements() {
 
     return `<div class="tp-buy-row" style="${affordable ? '' : 'opacity:0.4;'}">
       <span class="tp-buy-name">${playerLink(p)}${priceInd}</span>
-      <span class="tp-buy-meta">${p.team_name} &middot; <span class="cost">${p.cost.toFixed(1)}M</span> &middot; ${p.selected_by_percent}% &middot; F:${p.form} &middot; <span style="color:${netColor}">${netTransfers > 0 ? '+' : ''}${netTransfers.toLocaleString()}</span></span>
+      <span class="tp-buy-meta">${esc(p.team_name)} &middot; <span class="cost">${p.cost.toFixed(1)}M</span> &middot; ${p.selected_by_percent}% &middot; F:${p.form} &middot; <span style="color:${netColor}">${netTransfers > 0 ? '+' : ''}${netTransfers.toLocaleString()}</span></span>
       <span style="color:var(--brand-primary);font-size:0.72rem;font-weight:600;min-width:35px;text-align:right;">${p.composite_score}</span>
       ${affordable ? `<button class="tp-buy-btn" onclick="buyPlayerByIdx(${idx})">Buy</button>` : '<span style="color:var(--danger);font-size:0.68rem;">$$</span>'}
     </div>`;
@@ -11807,7 +11934,7 @@ function renderOptaTable(players, view) {
       row: (p, i) => `<tr${i < 3 ? ' style="background:rgba(229,162,59,0.05)"' : ''}>
         <td>${i + 1}</td>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td class="pos">${p.position_name}</td>
         <td class="right" style="color:var(--brand-primary);font-weight:bold;font-size:1rem;">${p.ep_next.toFixed(1)}</td>
         <td class="right" style="color:var(--info);font-weight:bold">${p.ep_this.toFixed(1)}</td>
@@ -11823,7 +11950,7 @@ function renderOptaTable(players, view) {
       row: (p, i) => `<tr>
         <td>${i + 1}</td>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td class="pos">${p.position_name}</td>
         <td class="right" style="color:var(--info);font-weight:bold">${p.bps}</td>
         <td class="right" style="color:var(--warn);font-weight:bold">${p.bonus}</td>
@@ -11838,7 +11965,7 @@ function renderOptaTable(players, view) {
       row: (p, i) => `<tr>
         <td>${i + 1}</td>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td class="pos">${p.position_name}</td>
         <td class="right" style="color:var(--brand-primary);font-weight:bold">${p.ict_index.toFixed(1)}</td>
         <td class="right" style="color:var(--danger)">${p.influence.toFixed(1)}</td>
@@ -11857,7 +11984,7 @@ function renderOptaTable(players, view) {
         return `<tr>
           <td>${i + 1}</td>
           <td><strong>${p.name}</strong></td>
-          <td>${p.team_name}</td>
+          <td>${esc(p.team_name)}</td>
           <td class="pos">${p.position_name}</td>
           <td class="right" style="color:var(--brand-primary);font-weight:bold">${xgi.toFixed(2)}</td>
           <td class="right">${p.xG.toFixed(2)}</td>
@@ -11874,7 +12001,7 @@ function renderOptaTable(players, view) {
       row: (p, i) => `<tr>
         <td>${i + 1}</td>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td class="pos">${p.position_name}</td>
         <td class="right" style="color:var(--brand-primary);font-weight:bold">${p.xGI_per90.toFixed(2)}</td>
         <td class="right">${p.xG_per90.toFixed(2)}</td>
@@ -11890,7 +12017,7 @@ function renderOptaTable(players, view) {
       row: (p, i) => `<tr>
         <td>${i + 1}</td>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td class="pos">${p.position_name}</td>
         <td class="right" style="color:var(--info);font-weight:bold">${p.saves}</td>
         <td class="right" style="color:var(--brand-primary)">${p.clean_sheets}</td>
@@ -11906,7 +12033,7 @@ function renderOptaTable(players, view) {
       row: (p, i) => `<tr>
         <td>${i + 1}</td>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td class="pos">${p.position_name}</td>
         <td class="right" style="color:var(--warn);font-weight:bold">${p.yellow_cards}</td>
         <td class="right" style="color:var(--danger);font-weight:bold">${p.red_cards}</td>
@@ -12009,7 +12136,7 @@ function renderSchedule() {
   for (const team of schedData.schedule) {
     const isHighlight = highlightTeam && parseInt(highlightTeam) === team.team_id;
     html += `<tr class="${isHighlight ? 'sched-highlight' : ''}">`;
-    html += `<td class="team-col">${team.team_name}${showCS ? `<br><span class="cs-rate">CS: ${(team.cs_rate * 100).toFixed(0)}%</span>` : ''}</td>`;
+    html += `<td class="team-col">${esc(team.team_name)}${showCS ? `<br><span class="cs-rate">CS: ${(team.cs_rate * 100).toFixed(0)}%</span>` : ''}</td>`;
 
     for (const gw of gwsToShow) {
       const gwData = team.gameweeks[gw.id];
@@ -12045,7 +12172,7 @@ function renderSchedule() {
         }
 
         return `<div class="sched-fx fdr-${fx.difficulty}">
-          <span class="sched-opp">${scoreHtml}${fx.opponent_name} <span class="sched-ha">${ha}</span></span>
+          <span class="sched-opp">${scoreHtml}${esc(fx.opponent_name)} <span class="sched-ha">${ha}</span></span>
           ${dateStr ? `<span class="sched-date">${dateStr}</span>` : ''}
           ${showCS ? `<span class="sched-cs" style="color:${csColor}">CS: ${csPctText}</span>` : ''}
         </div>`;
@@ -12084,7 +12211,7 @@ async function loadDraftRankings() {
     body.innerHTML = data.players.map(p => `<tr>
       <td>${p.rank}</td>
       <td><strong>${p.name}</strong></td>
-      <td>${p.team_name}</td>
+      <td>${esc(p.team_name)}</td>
       <td><span class="pos">${p.position_name}</span></td>
       <td class="right">${p.total_points}</td>
       <td class="right">${p.form}</td>
@@ -12154,7 +12281,7 @@ async function loadWaiverWire() {
           <span class="wc-name">${p.name}</span>
           <span class="wc-pos ${posClass}">${p.position_name}</span>
         </div>
-        <div class="wc-meta">${p.team_name} &middot; Fix: ${fdrBadge(p.fixture_difficulty)}</div>
+        <div class="wc-meta">${esc(p.team_name)} &middot; Fix: ${fdrBadge(p.fixture_difficulty)}</div>
         <div class="wc-stats">
           <div class="wc-stat"><div class="label">Form</div><div class="val green">${p.form}</div></div>
           <div class="wc-stat"><div class="label">EP</div><div class="val">${p.ep_next}</div></div>
@@ -12189,7 +12316,7 @@ function switchWaiverPos(pos, el) {
 
   $('waiver-pos-body').innerHTML = players.map(p => `<tr>
     <td><strong>${p.name}</strong></td>
-    <td>${p.team_name}</td>
+    <td>${esc(p.team_name)}</td>
     <td class="right">${p.form}</td>
     <td class="right">${p.points_per_game}</td>
     <td class="right">${p.ep_next}</td>
@@ -12225,7 +12352,7 @@ async function searchRosterPlayer(query) {
 
   container.innerHTML = matches.map(p =>
     `<div class="compare-pick" onclick="addToRoster(${p.id}, '${p.name.replace(/'/g, "\\'")}')">
-      <span class="pos">${p.position_name}</span> ${p.name} <span style="color:var(--text-muted);">${p.team_name}</span>
+      <span class="pos">${p.position_name}</span> ${p.name} <span style="color:var(--text-muted);">${esc(p.team_name)}</span>
     </div>`
   ).join('');
 }
@@ -12277,7 +12404,7 @@ async function analyseRoster() {
         <span class="rp-pos ${posClass}">${p.position_name}</span>
         <div class="rp-info">
           <div class="rp-name">${p.name}</div>
-          <div class="rp-team">${p.team_name} &middot; Form ${p.form} &middot; Min&#x0302; ${p.projected_minutes}</div>
+          <div class="rp-team">${esc(p.team_name)} &middot; Form ${p.form} &middot; Min&#x0302; ${p.projected_minutes}</div>
         </div>
         <span class="rp-score">${p.draft_score}</span>
         <span class="rp-remove" onclick="removeFromRoster(${p.id})" title="Remove">&times;</span>
@@ -12302,7 +12429,9 @@ async function openPlayerModal(playerId) {
   window._lastPlayerModalId = playerId;
   const overlay = $('player-modal-overlay');
   const content = $('player-modal-content');
+  const wasHidden = overlay.classList.contains('hidden');
   overlay.classList.remove('hidden');
+  if (wasHidden) window._playerModalRelease = trapFocus(overlay.querySelector('.player-modal'), { onEscape: closePlayerModal });
   content.innerHTML = '<div style="text-align:center;padding:2rem;"><div class="spinner active" style="display:inline-block;"></div><div style="color:var(--text-muted);font-size:0.82rem;margin-top:0.5rem;">Loading player data...</div></div>';
 
   try {
@@ -12378,7 +12507,7 @@ async function openPlayerModal(playerId) {
         <div class="pm-photo" style="border:2px solid ${pmPrimary};border-radius:var(--r-sm);background:${pmPrimary}11;">${kit || photoHtml}</div>
         <div style="flex:1;min-width:0;">
           <div class="pm-name">${p.name}</div>
-          <div class="pm-meta">${data.team_name} &middot; ${p.position_name} &middot; ${p.cost.toFixed(1)}M</div>
+          <div class="pm-meta">${esc(data.team_name)} &middot; ${p.position_name} &middot; ${p.cost.toFixed(1)}M</div>
           ${(setPiecesHtml || rotBadge) ? `<div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.4rem;">${setPiecesHtml}${rotBadge}</div>` : ''}
         </div>
         <button onclick="openCompareModal(${p.id})" title="${currentLocale==='no'?'Sammenlign med …':'Compare with …'}"
@@ -12405,7 +12534,7 @@ async function openPlayerModal(playerId) {
         <div class="pm-stat"><div class="label">${plainLabel('Own%')}</div><div class="value" style="color:var(--info)">${p.selected_by_percent}%</div></div>
         <div class="pm-stat"><div class="label">${plainLabel('Proj Min')}</div><div class="value">${bd.projected_minutes}</div></div>
       </div>
-      ${p.news ? `<div style="background:rgba(255,82,82,0.1);border:1px solid rgba(255,82,82,0.3);border-radius:8px;padding:0.4rem 0.6rem;font-size:0.78rem;color:#FFAAAA;margin-bottom:0.8rem;">${p.news}</div>` : ''}
+      ${p.news ? `<div style="background:rgba(255,82,82,0.1);border:1px solid rgba(255,82,82,0.3);border-radius:8px;padding:0.4rem 0.6rem;font-size:0.78rem;color:#FFAAAA;margin-bottom:0.8rem;">${esc(p.news)}</div>` : ''}
       <div style="margin-top:0.8rem;display:flex;gap:0.3rem;flex-wrap:wrap;font-size:0.72rem;">
         <span style="color:var(--text-muted)">${currentLocale==='no'?'Prisendring':'Price change'}:</span>
         <span style="color:${p.cost_change_event > 0 ? 'var(--brand-primary)' : p.cost_change_event < 0 ? 'var(--danger)' : 'var(--text-muted)'}">${p.cost_change_event > 0 ? '+' : ''}${(p.cost_change_event / 10).toFixed(1)}M</span>
@@ -12459,7 +12588,7 @@ async function loadTeamDna(teamName, playerId) {
 
     const dnaCard = `
       <div style="margin-top:var(--sp-3);padding:var(--sp-3);background:var(--bg-subtle);border-left:3px solid ${netColor};border-radius:var(--r-sm);">
-        <div style="font-size:var(--fs-label);color:var(--text-muted);text-transform:uppercase;font-weight:600;letter-spacing:0.05em;margin-bottom:var(--sp-2);">${isNo?'Lagets DNA':'Team DNA'} · ${teamName}</div>
+        <div style="font-size:var(--fs-label);color:var(--text-muted);text-transform:uppercase;font-weight:600;letter-spacing:0.05em;margin-bottom:var(--sp-2);">${isNo?'Lagets DNA':'Team DNA'} · ${esc(teamName)}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--sp-2);font-size:var(--fs-small);">
           <div>
             <div style="color:var(--text-muted);font-size:0.7rem;">${isNo?'Net xG':'Net xG'}</div>
@@ -12862,8 +12991,11 @@ function drawPlayerFormChart(canvas, history) {
 }
 
 function closePlayerModal() {
-  $('player-modal-overlay').classList.add('hidden');
+  const overlay = $('player-modal-overlay');
+  if (overlay.classList.contains('hidden')) return;
+  overlay.classList.add('hidden');
   $('player-modal-content').innerHTML = '';
+  if (window._playerModalRelease) { const r = window._playerModalRelease; window._playerModalRelease = null; r(); }
 }
 
 // ==================== UNIVERSAL COMPARE MODAL ====================
@@ -12875,8 +13007,13 @@ let CompareState = { ids: [], players: [] };
 async function openCompareModal(...args) {
   const overlay = $('compare-modal-overlay');
   const content = $('compare-modal-content');
+  const wasHidden = overlay.classList.contains('hidden');
+  if (!$('player-modal-overlay').classList.contains('hidden')) {
+    $('player-modal-overlay').classList.add('hidden');
+    if (window._playerModalRelease) { window._playerModalRelease(false); window._playerModalRelease = null; }
+  }
   overlay.classList.remove('hidden');
-  $('player-modal-overlay').classList.add('hidden');
+  if (wasHidden) window._compareModalRelease = trapFocus(overlay.querySelector('.player-modal'), { onEscape: closeCompareModal });
   CompareState.ids = args.filter(Boolean).slice(0, 4);
   // Backward compat alias for legacy call-sites
   CompareState.aId = CompareState.ids[0] || null;
@@ -12954,7 +13091,7 @@ async function renderCompareModal() {
     return `<div style="position:relative;text-align:center;padding:0 var(--sp-1);">
       ${removable}${photo}
       <div style="font-weight:700;font-size:0.9rem;margin-top:6px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</div>
-      <div style="color:var(--text-muted);font-size:0.7rem;">${pl.team_name} · ${p.position_name}</div>
+      <div style="color:var(--text-muted);font-size:0.7rem;">${esc(pl.team_name)} · ${p.position_name}</div>
     </div>`;
   };
 
@@ -13024,11 +13161,12 @@ function cmpFilterPicker(q) {
 function cmpFilterPickerB(q) { return cmpFilterPicker(q); }
 
 function closeCompareModal() {
-  $('compare-modal-overlay').classList.add('hidden');
+  const overlay = $('compare-modal-overlay');
+  if (overlay.classList.contains('hidden')) return;
+  overlay.classList.add('hidden');
   $('compare-modal-content').innerHTML = '';
+  if (window._compareModalRelease) { const r = window._compareModalRelease; window._compareModalRelease = null; r(); }
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlayerModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCompareModal(); });
 
 let autoDetectTimer = null;
 function autoDetectFplId(input) {
@@ -13303,7 +13441,7 @@ async function loadOwnership() {
       return `<tr${p.user_owns === false ? ' style="background:rgba(255,82,82,0.06)"' : ''}>
         <td>${i + 1}</td>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td><span class="pos">${p.position_name}</span></td>
         <td class="right">${p.ownership}%</td>
         <td class="right" style="color:var(--warn)">${p.captain_rate}%</td>
@@ -13539,7 +13677,7 @@ async function loadFixtureSwing() {
     const gws = data.gw_ids;
     $('swing-thead').innerHTML = `<tr><th>Team</th>${gws.map(g => `<th>GW${g}</th>`).join('')}<th class="right">Avg</th><th class="right">Swing</th></tr>`;
     $('swing-body').innerHTML = data.teams.map(t =>
-      `<tr><td><strong>${t.team_name}</strong></td>${t.gw_difficulties.map(d => {
+      `<tr><td><strong>${esc(t.team_name)}</strong></td>${t.gw_difficulties.map(d => {
         const fdr = Math.round(d);
         return `<td><span class="fdr-cell fdr-${fdr}" style="display:inline-block;min-width:28px;text-align:center;">${d}</span></td>`;
       }).join('')}<td class="right">${t.avg_difficulty}</td><td class="right" style="color:${t.swing >= 2 ? 'var(--danger)' : 'var(--brand-primary)'}">${t.swing}</td></tr>`
@@ -13645,7 +13783,7 @@ async function loadRankSim() {
     if (data.player_contributions) {
       $('ranksim-players').innerHTML = data.player_contributions.map(p => `<tr>
         <td><strong>${p.name}</strong></td>
-        <td>${p.team_name}</td>
+        <td>${esc(p.team_name)}</td>
         <td><span class="pos">${p.position_name}</span></td>
         <td class="right">${p.ep_next}</td>
         <td class="right score">${p.ep_contribution}</td>
@@ -14777,7 +14915,7 @@ async function loadSetPieces() {
     // Hidden CSV table
     const spTable = $('sp-table');
     spTable.innerHTML = '<thead><tr><th>Name</th><th>Team</th><th>Pos</th><th>Pen</th><th>FK</th><th>Cor</th><th>Cost</th></tr></thead><tbody>'
-      + players.map(p => `<tr><td>${p.name}</td><td>${p.team_name}</td><td>${p.position}</td><td>${p.penalties_order||'-'}</td><td>${p.freekicks_order||'-'}</td><td>${p.corners_order||'-'}</td><td>${p.cost}</td></tr>`).join('')
+      + players.map(p => `<tr><td>${p.name}</td><td>${esc(p.team_name)}</td><td>${p.position}</td><td>${p.penalties_order||'-'}</td><td>${p.freekicks_order||'-'}</td><td>${p.corners_order||'-'}</td><td>${p.cost}</td></tr>`).join('')
       + '</tbody>';
   } catch(e) {
     showRetryError('sp-content', e.message, loadSetPieces);
@@ -14846,7 +14984,7 @@ async function loadLineupPredictor() {
         <td>${p.name}</td><td>${p.position_name}</td>
         <td><span class="${probColor(p.start_prob)}" style="font-weight:700;">${p.start_prob}%</span></td>
         <td>${p.starts}</td>
-        <td style="font-size:0.7rem;color:${p.news ? 'var(--danger)' : '#555'};">${p.news || '-'}</td>
+        <td style="font-size:0.7rem;color:${p.news ? 'var(--danger)' : '#555'};">${esc(p.news || '-')}</td>
       </tr>`).join('')}
       </tbody></table>`;
     squad.classList.remove('hidden');
@@ -15349,91 +15487,91 @@ document.addEventListener('keydown', e => {
   <button class="btn" onclick="runOptimizer()">Optimize Squad</button>
 </div>
 
-<!-- Bottom-nav matches the 5 primary IA destinations: Hjem · Plan · Kaptein · Liga · Arkiv.
-     Stripped of legacy "Transfers/Fixtures/Stats/More" surfaces (P0, 2026-05). -->
-<nav class="bottom-nav" id="bottom-nav">
-  <button class="active" data-nav="nav-dashboard" onclick="switchNav('nav-dashboard')">
-    <span class="bn-icon">&#9733;</span><span class="bn-label">Hjem</span>
+<!-- Bottom-nav: Hjem · Plan · Kaptein · Liga · Utforsk. «Utforsk» åpner et tilgjengelig
+     ark (dialog med fokusfelle) med alle dypere verktøy — K9 fra vurderingen. -->
+<nav class="bottom-nav" id="bottom-nav" aria-label="Hovednavigasjon">
+  <button type="button" class="active" data-nav="nav-dashboard" data-tab="home" onclick="switchNav('nav-dashboard')">
+    <span class="bn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span class="bn-label" data-i18n="nav.home">Hjem</span>
   </button>
-  <button data-nav="nav-transfers-optimizer" onclick="switchNav('nav-transfers-optimizer')">
-    <span class="bn-icon">&#8644;</span><span class="bn-label">Plan</span>
+  <button type="button" data-nav="nav-transfers-optimizer" data-tab="plan" onclick="switchNav('nav-transfers-optimizer')">
+    <span class="bn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4L3 8l4 4"/><path d="M3 8h13"/><path d="M17 20l4-4-4-4"/><path d="M21 16H8"/></svg></span><span class="bn-label" data-i18n="nav.plan">Plan</span>
   </button>
-  <button data-nav="nav-news-captain" onclick="switchNav('nav-news-captain')">
-    <span class="bn-icon">&#9818;</span><span class="bn-label">Kaptein</span>
+  <button type="button" data-nav="nav-news-captain" data-tab="captain" onclick="switchNav('nav-news-captain')">
+    <span class="bn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M9 18l-2 4 5-3 5 3-2-4"/></svg></span><span class="bn-label" data-i18n="nav.captain">Kaptein</span>
   </button>
-  <button data-nav="nav-leagues-standings" onclick="switchNav('nav-leagues-standings')">
-    <span class="bn-icon">&#127942;</span><span class="bn-label">Liga</span>
+  <button type="button" data-nav="nav-leagues-standings" data-tab="league" onclick="switchNav('nav-leagues-standings')">
+    <span class="bn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></span><span class="bn-label" data-i18n="nav.league">Liga</span>
   </button>
-  <button data-nav="nav-season-history" onclick="switchNav('nav-season-history')">
-    <span class="bn-icon">&#128218;</span><span class="bn-label">Arkiv</span>
+  <button type="button" id="bn-more-btn" data-tab="explore" aria-haspopup="dialog" aria-controls="more-menu" aria-expanded="false" onclick="toggleMoreMenu()">
+    <span class="bn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span><span class="bn-label" data-i18n="nav.explore">Utforsk</span>
   </button>
 </nav>
 
-<div class="more-menu-overlay" id="more-menu-overlay" onclick="toggleMoreMenu()"></div>
-<div class="more-menu-mobile" id="more-menu">
+<div class="more-menu-overlay" id="more-menu-overlay" onclick="toggleMoreMenu(false)" hidden></div>
+<div class="more-menu-mobile" id="more-menu" role="dialog" aria-modal="true" aria-labelledby="mm-title" hidden>
   <div class="mm-header">
-    <span>Mer</span>
-    <button class="mm-close" onclick="toggleMoreMenu()">&times;</button>
+    <span id="mm-title" data-i18n="nav.explore">Utforsk</span>
+    <button type="button" class="mm-close" onclick="toggleMoreMenu(false)" aria-label="Lukk">&times;</button>
   </div>
 
   <div class="mm-group-title">Mitt lag</div>
-  <div class="mm-item" onclick="switchNav('nav-team-myteam')"><span class="mm-icon">&#9917;</span> Mitt lag</div>
-  <div class="mm-item" onclick="switchNav('nav-transfers-suggestions')"><span class="mm-icon">&#128161;</span> Transfer-forslag</div>
-  <div class="mm-item" onclick="switchNav('nav-leagues-standings')"><span class="mm-icon">&#127942;</span> Liga-tabell</div>
-  <div class="mm-item" onclick="switchNav('nav-leagues-rival')"><span class="mm-icon">&#9876;</span> Rivaliseringer</div>
-  <div class="mm-item" onclick="switchNav('nav-season-history')"><span class="mm-icon">&#128200;</span> Sesonghistorikk</div>
-  <div class="mm-item" onclick="switchNav('nav-league-diff')"><span class="mm-icon">&#128101;</span> Liga-differensialer</div>
+  <button type="button" class="mm-item" data-nav="nav-team-myteam" onclick="switchNav('nav-team-myteam')"><span class="mm-icon" aria-hidden="true">&#9917;</span> Mitt lag</button>
+  <button type="button" class="mm-item" data-nav="nav-transfers-suggestions" onclick="switchNav('nav-transfers-suggestions')"><span class="mm-icon" aria-hidden="true">&#128161;</span> Transfer-forslag</button>
+  <button type="button" class="mm-item" data-nav="nav-leagues-standings" onclick="switchNav('nav-leagues-standings')"><span class="mm-icon" aria-hidden="true">&#127942;</span> Liga-tabell</button>
+  <button type="button" class="mm-item" data-nav="nav-leagues-rival" onclick="switchNav('nav-leagues-rival')"><span class="mm-icon" aria-hidden="true">&#9876;</span> Rivaliseringer</button>
+  <button type="button" class="mm-item" data-nav="nav-season-history" onclick="switchNav('nav-season-history')"><span class="mm-icon" aria-hidden="true">&#128200;</span> Sesonghistorikk</button>
+  <button type="button" class="mm-item" data-nav="nav-league-diff" onclick="switchNav('nav-league-diff')"><span class="mm-icon" aria-hidden="true">&#128101;</span> Liga-differensialer</button>
   <div class="mm-divider"></div>
 
   <div class="mm-group-title">Analyse</div>
-  <div class="mm-item" onclick="switchNav('nav-playerstats-opta')"><span class="mm-icon">&#128202;</span> Opta-stat og BPS</div>
-  <div class="mm-item" onclick="switchNav('nav-playerstats-compare')"><span class="mm-icon">&#8596;</span> Sammenlign spillere</div>
-  <div class="mm-item" onclick="switchNav('nav-fixtures-schedule')"><span class="mm-icon">&#128197;</span> Kampprogram</div>
-  <div class="mm-item" onclick="switchNav('nav-fixtures-list')"><span class="mm-icon">&#128203;</span> Kampliste</div>
-  <div class="mm-item" onclick="switchNav('nav-fixtures-swing')"><span class="mm-icon">&#128260;</span> Swing og rotasjon</div>
-  <div class="mm-item" onclick="switchNav('nav-set-pieces')"><span class="mm-icon">&#9918;</span> Dødballer</div>
-  <div class="mm-item" onclick="switchNav('nav-lineup-predictor')"><span class="mm-icon">&#128101;</span> Laguttaks-prediksjon</div>
+  <button type="button" class="mm-item" data-nav="nav-playerstats-opta" onclick="switchNav('nav-playerstats-opta')"><span class="mm-icon" aria-hidden="true">&#128202;</span> Opta-stat og BPS</button>
+  <button type="button" class="mm-item" data-nav="nav-playerstats-compare" onclick="switchNav('nav-playerstats-compare')"><span class="mm-icon" aria-hidden="true">&#8596;</span> Sammenlign spillere</button>
+  <button type="button" class="mm-item" data-nav="nav-fixtures-schedule" onclick="switchNav('nav-fixtures-schedule')"><span class="mm-icon" aria-hidden="true">&#128197;</span> Kampprogram</button>
+  <button type="button" class="mm-item" data-nav="nav-fixtures-list" onclick="switchNav('nav-fixtures-list')"><span class="mm-icon" aria-hidden="true">&#128203;</span> Kampliste</button>
+  <button type="button" class="mm-item" data-nav="nav-fixtures-swing" onclick="switchNav('nav-fixtures-swing')"><span class="mm-icon" aria-hidden="true">&#128260;</span> Swing og rotasjon</button>
+  <button type="button" class="mm-item" data-nav="nav-set-pieces" onclick="switchNav('nav-set-pieces')"><span class="mm-icon" aria-hidden="true">&#9918;</span> Dødballer</button>
+  <button type="button" class="mm-item" data-nav="nav-lineup-predictor" onclick="switchNav('nav-lineup-predictor')"><span class="mm-icon" aria-hidden="true">&#128101;</span> Laguttaks-prediksjon</button>
   <div class="mm-divider"></div>
 
   <div class="mm-group-title">Planlegging</div>
-  <div class="mm-item" onclick="switchNav('nav-transfers-optimizer')"><span class="mm-icon">&#128736;</span> Squad Optimizer</div>
-  <div class="mm-item" onclick="switchNav('nav-transfers-multigw')"><span class="mm-icon">&#128197;</span> Multi-GW-planlegger</div>
-  <div class="mm-item" onclick="switchNav('nav-transfers-chips')"><span class="mm-icon">&#127183;</span> Chip-strategi</div>
-  <div class="mm-item" onclick="switchNav('nav-transfers-gain')"><span class="mm-icon">&#128200;</span> Gevinst vs hit</div>
-  <div class="mm-item" onclick="switchNav('nav-news-prices')"><span class="mm-icon">&#128176;</span> Prisendringer</div>
-  <div class="mm-item" onclick="switchNav('nav-news-differentials')"><span class="mm-icon">&#128142;</span> Differensialer</div>
-  <div class="mm-item" onclick="switchNav('nav-news-rotation')"><span class="mm-icon">&#128260;</span> Rotasjonsrisiko</div>
-  <div class="mm-item" onclick="switchNav('nav-news-ownership')"><span class="mm-icon">&#128101;</span> Eierskap og EO</div>
-  <div class="mm-item" onclick="switchNav('nav-news-ranksim')"><span class="mm-icon">&#128200;</span> Rang-simulator</div>
+  <button type="button" class="mm-item" data-nav="nav-transfers-optimizer" onclick="switchNav('nav-transfers-optimizer')"><span class="mm-icon" aria-hidden="true">&#128736;</span> Squad Optimizer</button>
+  <button type="button" class="mm-item" data-nav="nav-transfers-multigw" onclick="switchNav('nav-transfers-multigw')"><span class="mm-icon" aria-hidden="true">&#128197;</span> Multi-GW-planlegger</button>
+  <button type="button" class="mm-item" data-nav="nav-transfers-chips" onclick="switchNav('nav-transfers-chips')"><span class="mm-icon" aria-hidden="true">&#127183;</span> Chip-strategi</button>
+  <button type="button" class="mm-item" data-nav="nav-transfers-gain" onclick="switchNav('nav-transfers-gain')"><span class="mm-icon" aria-hidden="true">&#128200;</span> Gevinst vs hit</button>
+  <button type="button" class="mm-item" data-nav="nav-news-prices" onclick="switchNav('nav-news-prices')"><span class="mm-icon" aria-hidden="true">&#128176;</span> Prisendringer</button>
+  <button type="button" class="mm-item" data-nav="nav-news-differentials" onclick="switchNav('nav-news-differentials')"><span class="mm-icon" aria-hidden="true">&#128142;</span> Differensialer</button>
+  <button type="button" class="mm-item" data-nav="nav-news-rotation" onclick="switchNav('nav-news-rotation')"><span class="mm-icon" aria-hidden="true">&#128260;</span> Rotasjonsrisiko</button>
+  <button type="button" class="mm-item" data-nav="nav-news-ownership" onclick="switchNav('nav-news-ownership')"><span class="mm-icon" aria-hidden="true">&#128101;</span> Eierskap og EO</button>
+  <button type="button" class="mm-item" data-nav="nav-news-ranksim" onclick="switchNav('nav-news-ranksim')"><span class="mm-icon" aria-hidden="true">&#128200;</span> Rang-simulator</button>
   <div class="mm-divider"></div>
 
   <div class="mm-group-title">Match Analysis</div>
-  <div class="mm-item" onclick="switchNav('nav-match-centre')"><span class="mm-icon">&#9917;</span> Match Centre</div>
-  <div class="mm-item" onclick="switchNav('nav-bet-builder')"><span class="mm-icon">&#127922;</span> Bet Builder</div>
-  <div class="mm-item" onclick="switchNav('nav-prediction-tracker')"><span class="mm-icon">&#128202;</span> Prediction Tracker</div>
+  <button type="button" class="mm-item" data-nav="nav-match-centre" onclick="switchNav('nav-match-centre')"><span class="mm-icon" aria-hidden="true">&#9917;</span> Match Centre</button>
+  <button type="button" class="mm-item" data-nav="nav-bet-builder" onclick="switchNav('nav-bet-builder')"><span class="mm-icon" aria-hidden="true">&#127922;</span> Bet Builder</button>
+  <button type="button" class="mm-item" data-nav="nav-prediction-tracker" onclick="switchNav('nav-prediction-tracker')"><span class="mm-icon" aria-hidden="true">&#128202;</span> Prediction Tracker</button>
   <div class="mm-divider"></div>
 
   <div class="mm-group-title">Draft</div>
-  <div class="mm-item" onclick="switchNav('nav-draft-rankings')"><span class="mm-icon">&#128221;</span> Draft Rankings</div>
-  <div class="mm-item" onclick="switchNav('nav-draft-waiver')"><span class="mm-icon">&#128260;</span> Waiver Wire</div>
-  <div class="mm-item" onclick="switchNav('nav-draft-roster')"><span class="mm-icon">&#128203;</span> My Roster</div>
+  <button type="button" class="mm-item" data-nav="nav-draft-rankings" onclick="switchNav('nav-draft-rankings')"><span class="mm-icon" aria-hidden="true">&#128221;</span> Draft Rankings</button>
+  <button type="button" class="mm-item" data-nav="nav-draft-waiver" onclick="switchNav('nav-draft-waiver')"><span class="mm-icon" aria-hidden="true">&#128260;</span> Waiver Wire</button>
+  <button type="button" class="mm-item" data-nav="nav-draft-roster" onclick="switchNav('nav-draft-roster')"><span class="mm-icon" aria-hidden="true">&#128203;</span> My Roster</button>
   <div class="mm-divider"></div>
 
-  <div class="mm-item" onclick="switchNav('nav-settings')"><span class="mm-icon">&#9881;</span> Settings</div>
+  <button type="button" class="mm-item" data-nav="nav-settings" onclick="switchNav('nav-settings')"><span class="mm-icon" aria-hidden="true">&#9881;</span> Settings</button>
 </div>
 
 <!-- Player Drilldown Modal (Item 17) -->
 <div class="player-modal-overlay hidden" id="player-modal-overlay" onclick="closePlayerModal()">
-  <div class="player-modal" onclick="event.stopPropagation()">
-    <button class="modal-close" onclick="closePlayerModal()">&times;</button>
+  <div class="player-modal" role="dialog" aria-modal="true" aria-label="Spillerdetaljer" onclick="event.stopPropagation()">
+    <button type="button" class="modal-close" onclick="closePlayerModal()" aria-label="Lukk">&times;</button>
     <div id="player-modal-content"></div>
   </div>
 </div>
 
 <!-- Universal compare modal — invocable from anywhere via openCompareModal(idA, idB?) -->
 <div class="player-modal-overlay hidden" id="compare-modal-overlay" onclick="closeCompareModal()">
-  <div class="player-modal" onclick="event.stopPropagation()" style="max-width:640px;">
-    <button class="modal-close" onclick="closeCompareModal()">&times;</button>
+  <div class="player-modal" role="dialog" aria-modal="true" aria-label="Sammenlign spillere" onclick="event.stopPropagation()" style="max-width:640px;">
+    <button type="button" class="modal-close" onclick="closeCompareModal()" aria-label="Lukk">&times;</button>
     <div id="compare-modal-content"></div>
   </div>
 </div>

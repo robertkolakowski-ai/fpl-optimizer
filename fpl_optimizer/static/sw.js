@@ -1,44 +1,48 @@
 // FPL Optimizer service worker
-// Strategi:
-//   - / og statiske assets: stale-while-revalidate (rask + holder seg fersk)
-//   - /api/*: network-first (alltid friske data, men cache-fallback ved offline)
-//   - Andre requests: passthrough
+// Strategi (K8):
+//   - Navigasjon/HTML: network-first med timeout → alltid nyeste deploy når
+//     nett finnes; cachet skall kun som offline-fallback.
+//   - /static/*: stale-while-revalidate (versjonert via CACHE_VERSION).
+//   - /api/*: network-first med cache-fallback (merket X-From-SW-Cache).
+//   - Eksterne domener, /health, cron-endepunkter: passthrough.
 //
-// Bumpes når vi vil tvinge en ny SW (ny deploy får ny CACHE_VERSION).
+// CACHE_VERSION bumpes ved hver endring i denne fila; ny SW tar over med
+// skipWaiting + clients.claim, og klienten får beskjed via postMessage.
 
-const CACHE_VERSION = 'v4-push';
+const CACHE_VERSION = 'v5-netfirst';
 const STATIC_CACHE = `fpl-static-${CACHE_VERSION}`;
 const API_CACHE = `fpl-api-${CACHE_VERSION}`;
+const HTML_CACHE = `fpl-html-${CACHE_VERSION}`;
+const NAV_TIMEOUT_MS = 4000;
+const API_CACHE_MAX = 80;
 
 const STATIC_PATHS = [
-  '/',
   '/static/manifest.webmanifest',
+  '/static/icon-192.png',
+  '/static/icon-512.png',
   '/static/icon-192.svg',
-  '/static/icon-512.svg',
 ];
 
 self.addEventListener('install', (event) => {
-  // Pre-cache critical shell. Hopper feil pre-cache stille — appen funker selv om
-  // én asset feiler.
   event.waitUntil(
-    caches.open(STATIC_CACHE).then(cache =>
-      Promise.allSettled(STATIC_PATHS.map(p => cache.add(p)))
-    ).then(() => self.skipWaiting())
+    Promise.all([
+      caches.open(STATIC_CACHE).then(c => Promise.allSettled(STATIC_PATHS.map(p => c.add(p)))),
+      caches.open(HTML_CACHE).then(c => c.add(new Request('/', { cache: 'reload' })).catch(() => null)),
+    ]).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
-  // Slett gamle cache-versjoner, ta kontroll av åpne klienter.
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys.filter(k => !k.endsWith(CACHE_VERSION)).map(k => caches.delete(k))
-      )
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => !k.endsWith(CACHE_VERSION)).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then(clients => clients.forEach(c => c.postMessage({ type: 'sw-updated', version: CACHE_VERSION })))
   );
 });
 
-// Web Push: vis notification med tittel + body fra payload, klikk åpner /url
+// Web Push
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -48,18 +52,15 @@ self.addEventListener('push', (event) => {
   }
   const options = {
     body: data.body || '',
-    icon: '/static/icon-192.svg',
-    badge: '/static/icon-192.svg',
+    icon: '/static/icon-192.png',
+    badge: '/static/icon-192.png',
     data: { url: data.url || '/' },
     tag: data.tag || 'fpl-default',
     renotify: !!data.renotify,
   };
-  event.waitUntil(
-    self.registration.showNotification(data.title || 'FPL Optimizer', options)
-  );
+  event.waitUntil(self.registration.showNotification(data.title || 'FPL Optimizer', options));
 });
 
-// Klikk på notification: åpne URL, eller fokuser eksisterende tab
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || '/';
@@ -76,50 +77,81 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
+function timeout(ms) {
+  return new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
+}
+
+async function trimCache(name, max) {
+  const cache = await caches.open(name);
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+}
+
+async function networkFirstHtml(req) {
+  try {
+    const resp = await Promise.race([fetch(req), timeout(NAV_TIMEOUT_MS)]);
+    if (resp.ok) {
+      const copy = resp.clone();
+      caches.open(HTML_CACHE).then(c => c.put('/', copy));
+    }
+    return resp;
+  } catch (e) {
+    const cached = await caches.match('/', { cacheName: HTML_CACHE });
+    return cached || new Response('<h1>Offline</h1><p>Ingen nettforbindelse.</p>', {
+      status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
+  }
+}
+
+async function networkFirstApi(req) {
+  try {
+    const resp = await fetch(req);
+    if (resp.ok) {
+      const copy = resp.clone();
+      caches.open(API_CACHE).then(c => c.put(req, copy)).then(() => trimCache(API_CACHE, API_CACHE_MAX));
+    }
+    return resp;
+  } catch (e) {
+    const cached = await caches.match(req, { cacheName: API_CACHE });
+    if (cached) {
+      const headers = new Headers(cached.headers);
+      headers.set('X-From-SW-Cache', '1');
+      return new Response(await cached.blob(), { status: cached.status, headers });
+    }
+    return new Response(JSON.stringify({ error: 'offline', cached: false }), {
+      status: 503, headers: { 'Content-Type': 'application/json' },
+    });
+  }
+}
+
+async function staleWhileRevalidate(req) {
+  const cached = await caches.match(req, { cacheName: STATIC_CACHE });
+  const network = fetch(req).then(resp => {
+    if (resp.ok) {
+      const copy = resp.clone();
+      caches.open(STATIC_CACHE).then(c => c.put(req, copy));
+    }
+    return resp;
+  }).catch(() => cached);
+  return cached || network;
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-
-  // Bare GET — POST/PUT skal alltid gå nettverk
   if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
-
-  // FPL API og external CDN (resources.premierleague.com): passthrough — vi
-  // skal ikke proxy-cache eksterne data.
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === '/health' || url.pathname === '/sw.js' || url.pathname.startsWith('/api/predictions/')) return;
 
-  // Hopp over /health og /api/predictions/snapshot — disse skal alltid være friske
-  if (url.pathname === '/health' || url.pathname.startsWith('/api/predictions/')) return;
-
-  if (url.pathname.startsWith('/api/')) {
-    // Network-first med cache-fallback for API
-    event.respondWith(
-      fetch(req).then(resp => {
-        // Cache vellykkede responses (max 5 min relevans)
-        if (resp.ok) {
-          const copy = resp.clone();
-          caches.open(API_CACHE).then(c => c.put(req, copy));
-        }
-        return resp;
-      }).catch(() => caches.match(req).then(r => r || new Response(
-        JSON.stringify({error: 'offline', cached: false}),
-        {status: 503, headers: {'Content-Type': 'application/json'}}
-      )))
-    );
+  if (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html')) {
+    event.respondWith(networkFirstHtml(req));
     return;
   }
-
-  // Statiske assets: stale-while-revalidate
-  event.respondWith(
-    caches.match(req).then(cached => {
-      const fetchPromise = fetch(req).then(resp => {
-        if (resp.ok) {
-          const copy = resp.clone();
-          caches.open(STATIC_CACHE).then(c => c.put(req, copy));
-        }
-        return resp;
-      }).catch(() => cached);  // ved offline: fall tilbake til cache
-      return cached || fetchPromise;
-    })
-  );
+  if (url.pathname.startsWith('/api/')) {
+    event.respondWith(networkFirstApi(req));
+    return;
+  }
+  if (url.pathname.startsWith('/static/')) {
+    event.respondWith(staleWhileRevalidate(req));
+  }
 });
