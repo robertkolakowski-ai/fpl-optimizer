@@ -5370,55 +5370,44 @@ async function loadChipMonteCarlo(remainingChips, usedChips) {
   const isNo = currentLocale === 'no';
   mcEl.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${isNo?'Kjører Monte Carlo (300 baner) ...':'Running Monte Carlo (300 paths) ...'}</div>`;
   try {
-    const data = await fetch('/api/chips/monte-carlo?n=300').then(r => r.json());
+    const mcUrl = '/api/chips/monte-carlo?n=300' + (AppState.userId ? `&user_id=${encodeURIComponent(AppState.userId)}` : '');
+    const data = await fetch(mcUrl).then(r => r.json());
     if (data.error || !data.chips) {
-      mcEl.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${data.error || 'No data'}</div>`;
+      mcEl.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${esc(data.error || 'No data')}</div>`;
       return;
     }
-    // Map MC chip names back to FPL chip names — WC1+WC2 → wildcard
-    const mcChipMap = { wildcard: ['WC1','WC2'], bboost: ['BB'], '3xc': ['TC'], freehit: ['FH'] };
+    // FPL-chipnavn → MC-nøkler (hver chip finnes to ganger: sett 1 GW1–19, sett 2 GW20–38).
+    // Vi viser det neste tilgjengelige settet (tidligste anbefalte GW).
+    const mcKind = { wildcard: 'WC', bboost: 'BB', '3xc': 'TC', freehit: 'FH' };
     const labels = { wildcard: 'Wildcard', bboost: 'Bench Boost', '3xc': 'Triple Captain', freehit: 'Free Hit' };
-    // Build a probability bar chart per chip across remaining_gws
-    const remainingGws = data.remaining_gws || [];
     const cards = remainingChips.map(chipName => {
-      const mcKeys = mcChipMap[chipName] || [];
-      let best = null;
-      // Aggregate probabilities across WC1/WC2 → wildcard
-      const probByGw = {};
-      const gainByGw = {};
-      for (const k of mcKeys) {
-        const c = data.chips[k];
-        if (!c) continue;
-        for (const r of (c.ranked || [])) {
-          probByGw[r.gw] = (probByGw[r.gw] || 0) + r.play_probability;
-          if (r.avg_gain_when_played > 0) gainByGw[r.gw] = r.avg_gain_when_played;
-        }
-        if (c.best_gw && (!best || c.best_gw_probability > best.prob)) {
-          best = { gw: c.best_gw, prob: c.best_gw_probability, gain: c.ranked[0]?.avg_gain_when_played };
-        }
-      }
-      if (!best) return '';
-      const maxProb = Math.max(...Object.values(probByGw), 1);
-      // Render bars for each remaining GW
+      const kind = mcKind[chipName];
+      const cands = [kind + '1', kind + '2'].map(k => data.chips[k] ? { key: k, ...data.chips[k] } : null).filter(Boolean);
+      if (!cands.length) return '';
+      cands.sort((x, y) => (x.best_gw || 99) - (y.best_gw || 99));
+      const c = cands[0];
+      if (!c.best_gw) return '';
+      const best = { gw: c.best_gw, gain: c.expected_gain, p10: c.gain_p10, p90: c.gain_p90, wait: c.advice === 'wait', conf: c.confidence, prob: c.best_gw_probability };
+      const rows = c.by_gw || c.ranked || [];
+      const maxGain = Math.max(...rows.map(r => r.expected_gain || 0), 0.1);
       const barW = 14, barGap = 3;
-      const W = (barW + barGap) * remainingGws.length + 30;
+      const W = (barW + barGap) * rows.length + 30;
       const H = 60;
-      const bars = remainingGws.map((gw, i) => {
-        const prob = probByGw[gw] || 0;
-        const h = (prob / maxProb) * (H - 24);
+      const bars = rows.map((r, i) => {
+        const g = Math.max(0, r.expected_gain || 0);
+        const h = (g / maxGain) * (H - 24);
         const x = 25 + i * (barW + barGap);
         const y = H - 18 - h;
-        const isBest = gw === best.gw;
+        const isBest = r.gw === best.gw;
         return `<g>
-          <rect x="${x}" y="${y}" width="${barW}" height="${h}" fill="${isBest?'var(--brand-primary)':'rgba(81,207,102,0.35)'}" rx="2">
-            <title>GW${gw}: ${prob.toFixed(1)}%${gainByGw[gw]?` · +${gainByGw[gw].toFixed(1)} pts`:''}</title>
+          <rect x="${x}" y="${y}" width="${barW}" height="${h}" fill="${isBest ? 'var(--brand-primary)' : 'color-mix(in oklab, var(--ok) 40%, transparent)'}" rx="2">
+            <title>GW${r.gw}: +${g.toFixed(1)} ${isNo ? 'forventet' : 'expected'} · ${r.play_probability}% ${isNo ? 'best i etterkant' : 'hindsight-best'}</title>
           </rect>
-          ${prob >= 5 ? `<text x="${x + barW/2}" y="${y - 2}" text-anchor="middle" font-size="8" fill="var(--text-muted)">${prob.toFixed(0)}</text>` : ''}
-          ${i % 2 === 0 ? `<text x="${x + barW/2}" y="${H - 4}" text-anchor="middle" font-size="8" fill="var(--text-muted)">${gw}</text>` : ''}
+          ${i % 2 === 0 ? `<text x="${x + barW/2}" y="${H - 4}" text-anchor="middle" font-size="8" fill="var(--text-muted)">${r.gw}</text>` : ''}
         </g>`;
       }).join('');
-      const chart = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:${H}px;">
-        <text x="20" y="14" text-anchor="end" font-size="8" fill="var(--text-muted)">${maxProb.toFixed(0)}%</text>
+      const chart = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:${H}px;" role="img" aria-label="${isNo ? 'Forventet gevinst per runde' : 'Expected gain per gameweek'}">
+        <text x="20" y="14" text-anchor="end" font-size="8" fill="var(--text-muted)">+${maxGain.toFixed(0)}</text>
         <line x1="22" y1="${H - 18}" x2="${W}" y2="${H - 18}" stroke="var(--border-subtle)"/>
         ${bars}
       </svg>`;
@@ -5451,20 +5440,25 @@ async function loadChipMonteCarlo(remainingChips, usedChips) {
         <div style="padding:var(--sp-3) 0;border-bottom:1px solid var(--border-subtle);">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;margin-bottom:2px;">
             <strong>${labels[chipName]}</strong>
-            <span style="font-family:var(--font-mono);">GW${best.gw} <span style="color:var(--ok);">${best.prob}%</span></span>
+            <span style="font-family:var(--font-mono);">${best.wait
+              ? `<span class="chip warn">${isNo ? 'Vent' : 'Wait'}</span>`
+              : `GW${best.gw} <span style="color:var(--ok);">+${(best.gain || 0).toFixed(1)}</span>`}</span>
           </div>
           ${chart}
-          ${best.gain ? `<div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${isNo?'Snitt-gevinst på beste GW':'Avg gain at best GW'}: +${best.gain.toFixed(1)} pts</div>` : ''}
+          <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${best.wait
+            ? (isNo ? 'Ingen tydelig uke ennå — vent på dobbel-/blankrunder før du låser planen.' : 'No clear week yet — wait for double/blank gameweeks before committing.')
+            : `${isNo ? 'Forventet gevinst' : 'Expected gain'} +${(best.gain || 0).toFixed(1)} ${isNo ? 'poeng' : 'pts'} · ${isNo ? '80 % intervall' : '80% range'} ${best.p10.toFixed(0)} til ${best.p90.toFixed(0)}`}</div>
           ${reason ? `<div style="font-size:0.72rem;color:var(--text-default);margin-top:var(--sp-2);line-height:1.5;padding-left:var(--sp-2);border-left:2px solid var(--brand-primary-tint);">${reason}</div>` : ''}
         </div>`;
     }).join('');
     mcEl.innerHTML = `
       <div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;margin-bottom:var(--sp-2);">
-        ${isNo?'Monte Carlo (n=' + data.n_simulations + ', forventet +' + data.expected_extra_points + ' poeng)':'Monte Carlo (n=' + data.n_simulations + ', expected +' + data.expected_extra_points + ' pts)'}
+        ${isNo ? `Chip-plan · forventet +${data.expected_extra_points} poeng (${data.expected_extra_points_p10}–${data.expected_extra_points_p90}) · ${data.squad_basis === 'user' ? 'ditt lag' : 'modell-lag'}`
+               : `Chip plan · expected +${data.expected_extra_points} pts (${data.expected_extra_points_p10}–${data.expected_extra_points_p90}) · ${data.squad_basis === 'user' ? 'your team' : 'model team'}`}
       </div>
       ${cards}`;
   } catch (e) {
-    mcEl.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${e.message}</div>`;
+    mcEl.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${esc(e.message)}</div>`;
   }
 }
 

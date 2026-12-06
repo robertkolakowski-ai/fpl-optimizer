@@ -2737,6 +2737,9 @@ def api_transfer_gain(user_id):
         return jsonify({"error": str(e)}), 500
 
 
+_MGW_CACHE: dict = {}
+
+
 @app.route("/api/multi-gw/<int:user_id>")
 @rate_limit(per_minute=12)
 def api_multi_gw(user_id):
@@ -2784,16 +2787,27 @@ def api_multi_gw(user_id):
             return jsonify({"plan": plan, "horizon": horizon, "bank": round(bank, 1),
                             "free_transfers": free_transfers, "profile": single_profile})
 
-        # Default: return all three
-        plans = {prof: _plan(prof) for prof in ("safe", "balanced", "aggressive")}
-        return jsonify({
-            "plans": plans,
-            "horizon": horizon,
-            "bank": round(bank, 1),
-            "free_transfers": free_transfers,
-            # Back-compat: also expose balanced as top-level "plan"
-            "plan": plans["balanced"]["plan"],
-        })
+        # Default: all three profiles, solved concurrently (HiGHS releases the
+        # GIL) and memoised per data snapshot — the MILPs are the slowest thing
+        # in the app (≈2–4 s each on one core).
+        key = (user_id, horizon, free_transfers, round(bank, 1), _cache.get("ts"))
+        hit = _MGW_CACHE.get(key)
+        if hit is None:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                profs = ("safe", "balanced", "aggressive")
+                plans = dict(zip(profs, pool.map(_plan, profs)))
+            hit = {
+                "plans": plans,
+                "horizon": horizon,
+                "bank": round(bank, 1),
+                "free_transfers": free_transfers,
+                # Back-compat: also expose balanced as top-level "plan"
+                "plan": plans["balanced"]["plan"],
+            }
+            if len(_MGW_CACHE) > 256:
+                _MGW_CACHE.clear()
+            _MGW_CACHE[key] = hit
+        return jsonify(hit)
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
             return jsonify({"error": "User not found"}), 404

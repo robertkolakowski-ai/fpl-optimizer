@@ -111,8 +111,16 @@ FT-banking (1–5), hits, bank, XI og kaptein per runde, og en friksjon per bytt
 **Chips** (`chip_mc.py`): 2025/26-reglene, der alle chips kommer to ganger (sett 1 i GW1–19 og
 sett 2 i GW20–38), med maks én chip per runde. Hver runde får per-spiller-snitt fra xPts. Etter
 xPts-horisonten brukes xPts per kamp × antall kamper, slik at DGW/BGW prises inn. Monte Carlo trekker
-null-inflaterte, høyreskjeve gamma-poeng. Valgene gjøres ex ante, og eksakt DP fordeler chipsene per
-simulert sesong.
+null-inflaterte, høyreskjeve gamma-poeng.
+
+*Planlegg ex ante, evaluer med Monte Carlo* (desember 2026): Eksakt DP per halvsesong fordeler
+chipsene på **forventede** gevinster (benk = de fire svakeste i laget ditt eller i et modell-lag fra
+`select_squad`, TC = kapteinens xPts, FH/WC = gapet mot rundens beste XI). Monte Carlo scorer så
+*den anbefalte planen* (snitt, p10–p90), og teller hvor ofte hver runde var best i etterkant
+(robusthet). Tidligere versjoner rapporterte snittgevinst *betinget på å være best i etterkant*.
+Det er en max-av-N-statistikk som blåste opp alle chips (BB ≈ 27 mot ≈ 18 forventet med et sterkt
+mock-lag, ≈ 10–12 med en vanlig benk). Er toppen flat (< 3 % mellom beste og nest beste runde, typisk
+utenfor xPts-horisonten uten DGW/BGW), blir rådet «vent» i stedet for en tilfeldig runde.
 
 **Rangsimulering**: XI og kaptein fra samme MILP, og per-spiller-poeng trekkes fra
 P(spiller) × Gamma(snitt, CV etter posisjon).

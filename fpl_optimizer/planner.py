@@ -38,6 +38,8 @@ from .optimizer import (
     get_solver,
 )
 
+CAPTAIN_CANDIDATES = 10
+
 RISK_PROFILES = {
     #             friction per transfer, hits allowed, discount
     "safe":       (1.5, False, 0.85),
@@ -76,7 +78,7 @@ def _xp(p: Player, gw: int) -> float:
     return float(p.ep_next or 0.0)
 
 
-def _pool(inp: PlanInput, gws: list[int], per_pos: int = 24) -> list[Player]:
+def _pool(inp: PlanInput, gws: list[int], per_pos: int = 16) -> list[Player]:
     owned = {p.id for p in inp.squad}
     tot = {p.id: sum(_xp(p, g) for g in gws) for p in inp.players}
     out: dict[int, Player] = {}
@@ -109,12 +111,6 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
     v = {(p.id, t): _xp(p, gws[t]) for p in pool for t in T}
 
     prob = LpProblem("FPL_MultiGW", LpMaximize)
-    x = {(p.id, t): _bin(prob, f"x_{p.id}_{t}") for p in pool for t in T}
-    y = {(p.id, t): _bin(prob, f"y_{p.id}_{t}") for p in pool for t in T}
-    c = {(p.id, t): _bin(prob, f"c_{p.id}_{t}") for p in pool for t in T}
-    b = {(p.id, t): _bin(prob, f"b_{p.id}_{t}") for p in pool for t in T}
-    s = {(p.id, t): _bin(prob, f"s_{p.id}_{t}") for p in pool for t in T}
-
     def var(name, lo=0, hi=None, cat="Continuous"):
         add = getattr(prob, "add_variable", None)
         if add is not None:
@@ -122,16 +118,34 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
         from pulp import LpVariable  # pragma: no cover
         return LpVariable(name, lowBound=lo, upBound=hi, cat=cat)
 
+    x = {(p.id, t): _bin(prob, f"x_{p.id}_{t}") for p in pool for t in T}
+    # XI and captain are continuous: for an integral squad x, the XI polytope
+    # (cardinality + per-position bounds, a laminar system) and the captain
+    # simplex have integral optima, so the solver only branches on squad moves.
+    y = {(p.id, t): var(f"y_{p.id}_{t}", 0, 1) for p in pool for t in T}
+    # Captaincy only among the top candidates of each GW (nobody captains the
+    # 40th-best player) — removes ~90 % of the c-binaries.
+    # Owned players are always candidates, and "≤ 1" keeps the model feasible
+    # even for an exotic squad without any candidate.
+    cap_cand = {t: {p.id for p in sorted(pool, key=lambda q: -v[q.id, t])[:CAPTAIN_CANDIDATES]} | owned for t in T}
+    c = {(p.id, t): var(f"c_{p.id}_{t}", 0, 1) for p in pool for t in T if p.id in cap_cand[t]}
+    # No churn inside the horizon: owned players can only be sold, others only
+    # bought (re-planned weekly anyway). Halves b/s binaries and tightens the LP
+    # (≈ 5–10× faster) without changing realistic plans.
+    b = {(p.id, t): _bin(prob, f"b_{p.id}_{t}") for p in pool for t in T if p.id not in owned}
+    s = {(p.id, t): _bin(prob, f"s_{p.id}_{t}") for p in pool for t in T if p.id in owned}
+    ZERO = 0
+
     bank = {t: var(f"bank_{t}", 0) for t in T}
     ft = {t: var(f"ft_{t}", 1 if t else 0, MAX_FREE_TRANSFERS, LpInteger) for t in list(T) + [len(gws)]}
     hits = {t: var(f"h_{t}", 0, None if hits_ok else 0, LpInteger) for t in T}
-    n = {t: lpSum(b[p.id, t] for p in pool) for t in T}
+    n = {t: lpSum(b.get((p.id, t), ZERO) for p in pool) for t in T}
 
     prob += (
         lpSum((disc ** t) * (
             lpSum(v[p.id, t] * y[p.id, t] for p in pool)
             + BENCH_WEIGHT * lpSum(v[p.id, t] * (x[p.id, t] - y[p.id, t]) for p in pool)
-            + lpSum(v[p.id, t] * c[p.id, t] for p in pool)
+            + lpSum(v[p.id, t] * c[p.id, t] for p in pool if (p.id, t) in c)
         ) for t in T)
         - HIT_COST * lpSum(hits.values())
         - friction * lpSum(n.values())
@@ -141,12 +155,10 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
     for t in T:
         for p in pool:
             prev = (1 if p.id in owned else 0) if t == 0 else x[p.id, t - 1]
-            prob += x[p.id, t] == prev + b[p.id, t] - s[p.id, t]
+            prob += x[p.id, t] == prev + b.get((p.id, t), ZERO) - s.get((p.id, t), ZERO)
             prob += y[p.id, t] <= x[p.id, t]
-            prob += c[p.id, t] <= y[p.id, t]
-            if p.id not in owned:
-                # never sell a player you don't own at the start of the GW
-                prob += s[p.id, t] <= (0 if t == 0 else x[p.id, t - 1])
+            if (p.id, t) in c:
+                prob += c[p.id, t] <= y[p.id, t]
             if p.id in inp.lock_ids:
                 prob += x[p.id, t] == 1
             if p.id in inp.exclude_ids and p.id not in owned:
@@ -154,7 +166,7 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
             if p.id in inp.exclude_ids and p.id in owned and t == 0:
                 prob += s[p.id, 0] == 1
         prob += lpSum(y[p.id, t] for p in pool) == STARTING_SIZE
-        prob += lpSum(c[p.id, t] for p in pool) == 1
+        prob += lpSum(c[p.id, t] for p in pool if (p.id, t) in c) <= 1
         for pos, lim in POSITION_LIMITS.items():
             prob += lpSum(x[p.id, t] for p in pool if p.position == pos) == lim
             prob += lpSum(y[p.id, t] for p in pool if p.position == pos) >= STARTING_MIN[pos]
@@ -162,8 +174,8 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
         for tid in {p.team for p in pool}:
             prob += lpSum(x[p.id, t] for p in pool if p.team == tid) <= MAX_PER_TEAM
         prev_bank = inp.bank if t == 0 else bank[t - 1]
-        prob += bank[t] == prev_bank + lpSum(sell_price.get(p.id, p.cost) * s[p.id, t] for p in pool) \
-            - lpSum(p.cost * b[p.id, t] for p in pool)
+        prob += bank[t] == prev_bank + lpSum(sell_price.get(p.id, p.cost) * s[p.id, t] for p in pool if (p.id, t) in s) \
+            - lpSum(p.cost * b[p.id, t] for p in pool if (p.id, t) in b)
         prob += n[t] <= (inp.max_transfers_per_gw if allow_transfers else 0)
         prob += n[t] - hits[t] <= ft[t]
         prob += ft[t + 1] <= ft[t] - (n[t] - hits[t]) + 1
@@ -179,7 +191,7 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
         sold = [by_id[pid] for (pid, tt), var_ in s.items() if tt == t and (value(var_) or 0) > 0.5]
         xi = [p for p in pool if (value(y[p.id, t]) or 0) > 0.5]
         squad = [p for p in pool if (value(x[p.id, t]) or 0) > 0.5]
-        cap = next((p for p in xi if (value(c[p.id, t]) or 0) > 0.5), None)
+        cap = next((p for p in xi if (p.id, t) in c and (value(c[p.id, t]) or 0) > 0.5), None)
         xi_pts = sum(v[p.id, t] for p in xi) + (v[cap.id, t] if cap else 0)
         out.append({
             "gw": gws[t],

@@ -132,3 +132,46 @@ def test_chip_mc_runs_on_real_data(world):
     for c, v in r["chips"].items():
         if v["best_gw"] is not None:
             assert chip_mc._chip_allowed_in_gw(c, v["best_gw"])
+
+
+def test_chip_mc_is_ex_ante_not_hindsight(world):
+    """Regression: gains must be expectations of the planned GW, not the
+    average of hindsight-best GWs (which inflated BB to ~27)."""
+    players, _, gameweeks, fixtures = world
+    rem = [g.id for g in gameweeks if not g.finished]
+    r = chip_mc.simulate_chips(players, rem, fixtures, gameweeks, n_simulations=200)
+    for code, v in r["chips"].items():
+        if v["best_gw"] is None:
+            continue
+        planned = next(x for x in v["by_gw"] if x["gw"] == v["best_gw"])
+        # MC mean of the realised plan ≈ ex-ante expectation (BB/TC are linear)
+        if code.startswith(("BB", "TC")):
+            assert abs(v["expected_gain"] - planned["expected_gain"]) < 0.15 * planned["expected_gain"] + 0.5
+        assert v["gain_p10"] <= v["expected_gain"] <= v["gain_p90"] + 1e-9
+        assert v["advice"] in ("plan", "wait")
+    bb = r["chips"]["BB1"]["expected_gain"]
+    assert bb < 4 * 6.5, "a 4-man bench cannot be expected to outscore four premium starters"
+
+
+def test_planner_hold_plan_feasible_for_weak_squad(world):
+    """Regression: captain candidates were restricted to the top-10, which made
+    the no-transfer baseline infeasible for squads without any of them — and
+    every 'gain' then equalled the whole XI score."""
+    from fpl_optimizer.planner import plan
+    players, _, gameweeks, _ = world
+    cheap = sorted([p for p in players if p.minutes > 0], key=lambda p: p.cost)
+    squad, per_team, need = [], {}, {1: 2, 2: 5, 3: 5, 4: 3}
+    for p in cheap:
+        if need[p.position] and per_team.get(p.team, 0) < 3:
+            squad.append(copy.copy(p))
+            need[p.position] -= 1
+            per_team[p.team] = per_team.get(p.team, 0) + 1
+    assert len(squad) == 15
+    inp = PlanInput(squad=squad, players=players, gameweeks=gameweeks, bank=0.0, free_transfers=1, horizon=3)
+    hold = plan(inp, allow_transfers=False)
+    assert hold["status"] == "optimal"
+    for g in hold["gws"]:
+        assert len(g["xi"]) == 11 and g["captain"] is not None
+    rows = plan_to_rows(inp)
+    for r in rows:
+        assert r["expected_points_gain"] < 40, "gain must be relative to holding, not the whole XI"

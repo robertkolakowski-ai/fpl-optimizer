@@ -7,9 +7,9 @@ chips expire at the GW19 deadline. At most one chip per GW.
 Per-GW player means come from the xPts engine (``xpts_by_gw``), so doubles
 and blanks are priced in. Beyond the xPts horizon we extrapolate each
 player's per-fixture xPts × the number of fixtures his team has that GW.
-Each path samples zero-inflated, right-skewed player scores; a DP then finds
-the best allocation of the remaining chips for that path. Aggregating over
-paths gives play probabilities and expected gains per (chip, GW).
+The recommended timing is decided ex-ante (exact DP on expected values);
+Monte Carlo paths with zero-inflated, right-skewed scores then evaluate that
+plan (spread) and how robust each GW choice is in hindsight.
 """
 from __future__ import annotations
 
@@ -106,16 +106,21 @@ def _per_gw_metrics(pool: list[Player], means: dict[int, dict[int, float]], gws:
     return metrics
 
 
-def _chip_value(chip: str, gw: int, m: dict[str, float]) -> float:
+def _chip_value(chip: str, gw: int, m: dict[str, float], realised: bool = False) -> float:
+    """Chip gain for one GW. Ex-ante FH/WC gaps are clipped at 0 (you would not
+    play it); *realised* gaps are not — a Free Hit team can underperform."""
     kind = chip[:2]
     if kind == "TC":
         return m["captain"]                      # third copy of the captain's score
     if kind == "BB":
         return m["bench"]
+    gap = m["top_xi"] - m["my_xi"]
+    if not realised:
+        gap = max(0.0, gap)
     if kind == "FH":
-        return max(0.0, m["top_xi"] - m["my_xi"])
+        return gap
     if kind == "WC":
-        return WC_FACTOR * max(0.0, m["top_xi"] - m["my_xi"])
+        return WC_FACTOR * gap
     return 0.0
 
 
@@ -152,6 +157,43 @@ def _solve_dp(chips: list[str], gws: list[int], metrics: dict[int, dict[str, flo
     return total, alloc
 
 
+def _expected_metrics(pool: list[Player], means: dict[int, dict[int, float]], gws: list[int],
+                      squad_ids: set[int] | None) -> dict[int, dict[str, float]]:
+    """Ex-ante (expected) metrics per GW — what a manager can actually plan on."""
+    out: dict[int, dict[str, float]] = {}
+    for gw in gws:
+        mus = sorted(((p, means[p.id][gw]) for p in pool), key=lambda t: -t[1])
+        top_xi = sum(m for _, m in mus[:11])
+        mine = [m for p, m in mus if squad_ids and p.id in squad_ids]
+        out[gw] = {
+            "top_xi": top_xi,
+            "my_xi": sum(mine[:11]),
+            "bench": sum(mine[11:15]),
+            "captain": mine[0] if mine else 0.0,
+        }
+    return out
+
+
+def _template_squad_ids(players: list[Player]) -> set[int]:
+    """Without a user team, value chips against a realistic optimal 15 (its
+    bench is cheap enablers) instead of the 'weakest of the top-80' heuristic,
+    which priced a bench like four premium starters."""
+    try:
+        from .optimizer import select_squad
+        squad = select_squad(players, budget=100.0)
+        return {p.id for p in squad.players}
+    except Exception:  # pragma: no cover - solver unavailable
+        ranked = sorted(players, key=lambda p: -(p.xpts or 0.0))
+        return {p.id for p in ranked[:15]}
+
+
+def _pct(vals: list[float], q: float) -> float:
+    if not vals:
+        return 0.0
+    v = sorted(vals)
+    return v[min(len(v) - 1, max(0, int(round(q * (len(v) - 1)))))]
+
+
 def simulate_chips(
     players: list[Player],
     remaining_gws: list[int],
@@ -164,59 +206,96 @@ def simulate_chips(
     top_pool: int = 80,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Run the MC. ``chips_available`` e.g. ["WC1","TC1","WC2","FH2",...]."""
+    """Chip timing: **plan ex-ante, evaluate with Monte Carlo**.
+
+    1. Expected per-GW metrics (bench, captain, FH/WC gap) from the xPts means.
+    2. Exact DP per half on those expectations → recommended GW per chip.
+    3. Monte Carlo: sample season paths and score the *recommended* plan
+       (mean / p10 / p90), plus how often each GW turned out to be the
+       hindsight-best ("robustness"). Earlier versions reported the average
+       gain *conditional on being hindsight-best*, which is a max-of-N order
+       statistic and overstated every chip (BB ≈ 27 instead of ≈ 10).
+    """
     if not remaining_gws:
         return {"error": "No remaining gameweeks"}
     chips = [c for c in (chips_available or list(CHIP_NAMES_DEFAULT))
              if any(_chip_allowed_in_gw(c, g) for g in remaining_gws)]
     del gameweeks
+    generic = not squad_ids
+    if generic:
+        squad_ids = _template_squad_ids(players)
     means = player_gw_means(players, fixtures, remaining_gws)
     pool = sorted(players, key=lambda p: -sum(means[p.id].values()))[:top_pool]
-    if squad_ids:
-        pool += [p for p in players if p.id in squad_ids and p not in pool]
-    rng = random.Random(seed)
-    wins = {c: {g: 0 for g in remaining_gws} for c in chips}
-    gains: dict[str, dict[int, list[float]]] = {c: {g: [] for g in remaining_gws} for c in chips}
-    unused = {c: 0 for c in chips}
-    totals: list[float] = []
+    pool += [p for p in players if p.id in squad_ids and p not in pool]
     halves = [[c for c in chips if chip_half(c) == h] for h in (1, 2)]
+    half_gws = {h: [g for g in remaining_gws if (g <= HALF_SPLIT) == (h == 1)] for h in (1, 2)}
 
+    # 1–2: ex-ante plan
+    exp_m = _expected_metrics(pool, means, remaining_gws, squad_ids)
+    plan: dict[str, int | None] = {c: None for c in chips}
+    for h, hchips in enumerate(halves, start=1):
+        if hchips and half_gws[h]:
+            _, alloc = _solve_dp(hchips, half_gws[h], exp_m)
+            plan.update(alloc)
+
+    # 3: Monte Carlo evaluation
+    rng = random.Random(seed)
+    realised: dict[str, list[float]] = {c: [] for c in chips}
+    hindsight = {c: {g: 0 for g in remaining_gws} for c in chips}
+    totals: list[float] = []
     for _ in range(n_simulations):
         metrics = _per_gw_metrics(pool, means, remaining_gws, rng, squad_ids)
-        path_total = 0.0
-        for h, hchips in enumerate(halves, start=1):
-            if not hchips:
-                continue
-            hgws = [g for g in remaining_gws if (g <= HALF_SPLIT) == (h == 1)]
-            t, alloc = _solve_dp(hchips, hgws, metrics)
-            path_total += t
-            for c, gw in alloc.items():
-                if gw is None:
-                    unused[c] += 1
-                else:
-                    wins[c][gw] += 1
-                    gains[c][gw].append(_chip_value(c, gw, metrics[gw]))
-        totals.append(path_total)
+        path = 0.0
+        for c in chips:
+            gw = plan.get(c)
+            if gw is not None:
+                v = _chip_value(c, gw, metrics[gw], realised=True)
+                realised[c].append(v)
+                path += v
+            allowed = [g for g in remaining_gws if _chip_allowed_in_gw(c, g)]
+            if allowed:
+                best_g = max(allowed, key=lambda g: _chip_value(c, g, metrics[g]))
+                hindsight[c][best_g] += 1
+        totals.append(path)
 
     result: dict[str, Any] = {
         "n_simulations": n_simulations,
         "remaining_gws": remaining_gws,
+        "method": "ex-ante DP on expected xPts, Monte Carlo evaluation",
+        "squad_basis": "template" if generic else "user",
         "rules": "2 × each chip: set 1 valid GW1-19, set 2 valid GW20-38; one chip per GW",
         "expected_extra_points": round(sum(totals) / max(1, n_simulations), 1),
+        "expected_extra_points_p10": round(_pct(totals, 0.10), 1),
+        "expected_extra_points_p90": round(_pct(totals, 0.90), 1),
+        "plan": {c: g for c, g in plan.items()},
         "chips": {},
     }
     for c in chips:
         per_gw = [{
             "gw": g,
-            "play_probability": round(100 * wins[c][g] / n_simulations, 1),
-            "avg_gain_when_played": round(sum(gains[c][g]) / len(gains[c][g]), 2) if gains[c][g] else 0,
-            "n_paths": wins[c][g],
+            "expected_gain": round(_chip_value(c, g, exp_m[g]), 2),
+            "avg_gain_when_played": round(_chip_value(c, g, exp_m[g]), 2),   # back-compat alias
+            "play_probability": round(100 * hindsight[c][g] / n_simulations, 1),  # hindsight-best share
+            "n_paths": hindsight[c][g],
         } for g in remaining_gws if _chip_allowed_in_gw(c, g)]
-        per_gw.sort(key=lambda x: x["play_probability"], reverse=True)
+        per_gw.sort(key=lambda x: x["expected_gain"], reverse=True)
+        gw = plan.get(c)
+        rec = next((r for r in per_gw if r["gw"] == gw), None)
+        vals = realised[c]
+        # Flat profile (e.g. beyond the xPts horizon with no doubles/blanks):
+        # the "best" GW is a tie-break, so tell the user to wait.
+        top2 = [r["expected_gain"] for r in per_gw[:2]]
+        flat = len(top2) == 2 and top2[0] > 0 and (top2[0] - top2[1]) / top2[0] < 0.03
         result["chips"][c] = {
-            "best_gw": per_gw[0]["gw"] if per_gw and per_gw[0]["play_probability"] > 0 else None,
-            "best_gw_probability": per_gw[0]["play_probability"] if per_gw else 0,
-            "unused_probability": round(100 * unused[c] / n_simulations, 1),
+            "best_gw": gw,
+            "confidence": "low" if flat else ("high" if rec and rec["play_probability"] >= 25 else "medium"),
+            "advice": "wait" if flat else "plan",
+            "best_gw_probability": rec["play_probability"] if rec else 0,
+            "expected_gain": round(sum(vals) / len(vals), 2) if vals else 0.0,
+            "gain_p10": round(_pct(vals, 0.10), 1),
+            "gain_p90": round(_pct(vals, 0.90), 1),
+            "unused_probability": 0.0 if gw is not None else 100.0,
             "ranked": per_gw[:5],
+            "by_gw": sorted(per_gw, key=lambda r: r["gw"]),
         }
     return result
