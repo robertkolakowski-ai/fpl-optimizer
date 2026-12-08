@@ -35,6 +35,14 @@
   "entries": [
     {
       "date": "2026-12-08",
+      "category": "platform",
+      "title_no": "Raskere chip- og rangsimulering",
+      "title_en": "Faster chip and rank simulations",
+      "body_no": "Chip-simulering og rangsimulering lagres i felles hurtigbuffer og forhåndsberegnes for kjente lag hver tredje time, så de åpnes umiddelbart.",
+      "body_en": "Chip and rank simulations are stored in a shared cache and precomputed for known teams every three hours, so they open instantly."
+    },
+    {
+      "date": "2026-12-08",
       "category": "feature",
       "title_no": "Ærlighet: modellen mot FPL og fasit",
       "title_en": "Honesty: the model vs FPL and reality",

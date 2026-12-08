@@ -102,3 +102,19 @@ def test_cron_push_endpoint_dry_run(tmp_path, monkeypatch):
     assert r.status_code == 400
     r = c.post("/api/cron/push/injury", json={"dry_run": True, "team_ids": [100001]})
     assert r.status_code == 200 and r.json["ok"] and r.json["checked"] == 1
+
+
+def test_shared_cache_and_precompute_warm_chip_mc_and_rank_sim(monkeypatch):
+    from fpl_optimizer import web
+
+    monkeypatch.setenv("CRON_TOKEN", "tok")
+    c = web.app.test_client()
+    r = c.post("/api/cron/precompute", json={"team_ids": [100001]}, headers={"X-Cron-Token": "tok"})
+    assert r.status_code == 200 and r.json["warmed"] == 1, r.json
+    r1 = c.get("/api/chips/monte-carlo?n=300&user_id=100001")
+    assert r1.status_code == 200 and r1.headers.get("X-Cache") == "hit"
+    r2 = c.get("/api/rank-simulation/100001?horizon=5&sims=2000&hits=0")
+    assert r2.status_code == 200 and r2.headers.get("X-Cache") == "hit"
+    # unknown params bypass the cache; fresh=1 recomputes
+    assert c.get("/api/rank-simulation/100001?captain_id=4").headers.get("X-Cache") is None
+    assert c.get("/api/chips/monte-carlo?user_id=100001&fresh=1").headers.get("X-Cache") is None

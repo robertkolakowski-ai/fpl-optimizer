@@ -6,6 +6,7 @@ import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
@@ -895,8 +896,45 @@ def api_league_transfer_ev(league_id):
 # ------------------------------------------------------------------ #
 # Monte Carlo chip strategy (#8)
 # ------------------------------------------------------------------ #
+_HEAVY_TTL = 3 * 3600
+
+
+def shared_cache(prefix: str, ttl: int = _HEAVY_TTL, params: tuple[str, ...] = ()):
+    """Cache 200-JSON responses of heavy GET endpoints in the shared SQLite cache (all workers).
+
+    Only requests whose query args are all in ``params`` are cached; ``?fresh=1`` bypasses.
+    Key = prefix + route kwargs + args + next GW, so a new GW never serves stale plans.
+    Warmed by /api/cron/precompute for known managers.
+    """
+    def deco(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            q = request.args.to_dict()
+            fresh = q.pop("fresh", None) == "1"
+            if any(k not in params for k in q):
+                return fn(*args, **kwargs)
+            _, _, gameweeks, _ = _get_cached_data()
+            nxt = next((g.id for g in gameweeks if g.is_next), 0)
+            key = f"{prefix}:{nxt}:" + "&".join(f"{k}={v}" for k, v in sorted({**kwargs, **q}.items()))
+            if not fresh:
+                hit = sqlite_cache_get(key, ttl_seconds=ttl)
+                if hit is not None:
+                    resp = jsonify(hit)
+                    resp.headers["X-Cache"] = "hit"
+                    return resp
+            resp = fn(*args, **kwargs)
+            r = resp[0] if isinstance(resp, tuple) else resp
+            code = resp[1] if isinstance(resp, tuple) and len(resp) > 1 else getattr(r, "status_code", 200)
+            if code == 200 and getattr(r, "is_json", False):
+                sqlite_cache_set(key, r.get_json())
+            return resp
+        return wrapper
+    return deco
+
+
 @app.route("/api/chips/monte-carlo")
 @rate_limit(per_minute=10)
+@shared_cache("chipmc", params=("n", "user_id"))
 def api_chips_monte_carlo():
     try:
         n_sims = int(request.args.get("n", 500))
@@ -3109,7 +3147,7 @@ def api_cron_push(kind):
 @app.route("/api/cron/precompute", methods=["POST"])
 @require_admin
 def api_cron_precompute():
-    """Warm the heavy caches (multi-GW plans) for known managers.
+    """Warm the heavy caches (multi-GW plans, chip MC, rank simulation) for known managers.
 
     Called by .github/workflows/precompute.yml with X-Cron-Token. Known managers =
     anyone who saved settings, followed players or subscribed to push.
@@ -3133,6 +3171,12 @@ def api_cron_precompute():
             break
         try:
             multi_gw_payload(int(uid))
+            # chip MC + rank simulation with the default params the UI uses (shared_cache)
+            for path, view in ((f"/api/chips/monte-carlo?n=300&user_id={int(uid)}", api_chips_monte_carlo),
+                               (f"/api/rank-simulation/{int(uid)}?horizon=5&sims=2000&hits=0", api_rank_simulation)):
+                with app.test_request_context(path, headers={"X-Cron-Token": request.headers.get("X-Cron-Token", "")}):
+                    kw = {"user_id": int(uid)} if "rank-simulation" in path else {}
+                    view.__wrapped__(**kw)  # skip the per-IP rate limit, keep the cache layer
             done.append(int(uid))
         except Exception as e:  # one bad team must not stop the batch
             failed.append({"team_id": uid, "error": type(e).__name__})
@@ -3164,6 +3208,7 @@ def api_chip_strategy(user_id):
 
 @app.route("/api/rank-simulation/<int:user_id>")
 @rate_limit(per_minute=20)
+@shared_cache("ranksim", params=("sims", "horizon", "hits"))
 def api_rank_simulation(user_id):
     """Enhanced Monte Carlo rank sim with per-player modelling, captain comparison, and scenarios."""
     try:

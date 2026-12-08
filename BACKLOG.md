@@ -55,22 +55,22 @@ Rolle = under-agent i `.claude/agents/`.
 
 ### P2 · Funksjoner som flytter rang (Fase 3)
 
-- [ ] **Push-varsler i drift**: VAPID-nøkler (se A/AA), cron for deadline (fre), skade (hver time), pris (natt) — ny `push-notifications.yml` med `CRON_TOKEN`. Krever `DATABASE_URL`. *(platform)*
-- [ ] **«Godta plan»-flyt**: lagre valgt plan per GW (db.py), sammenlign etter GW, vis i Arkiv («fulgte rådet: +6 pts»). *(frontend + platform)*
-- [ ] **Live-GW-modus**: Hjem bytter automatisk under GW — live-poeng, projisert bonus (`live_bonus.py`), autobytter, live-rang i minilige; polling 60 s. *(frontend)*
-- [ ] **EO-bevisst kaptein**: «trygg» vs «differensial» basert på EO i brukerens minilige (`league_intel.py`). *(model + frontend)*
-- [ ] **Prisendringsprognose** for lag + watchlist («stiger trolig i natt»). *(model)*
-- [ ] **Chip-vinduer fra `bootstrap["chips"]`** i stedet for hardkodet GW19-split; støtt evt. nye 2026/27-regler. *(optimizer)*
-- [ ] **Ærlighet/Arkiv**: modell vs `ep_next` vs faktisk per GW, kapteinsfangst og transfer-ROI fra `predictions_log`. *(model + frontend)*
+- [x] **Push-varsler i drift**: `push_jobs.py` + `POST /api/cron/push/<deadline|injury|price>`, `.github/workflows/cron-jobs.yml` (deadline/skade hver time, pris 02:20, precompute hver 3. time), egne prefs per type, døde abonnement ryddes — `8b04839`. *Gjenstår manuelt: VAPID-nøkler i Render + `APP_URL`/`CRON_TOKEN` som GH-secrets (se AA).*
+- [x] **«Godta plan»-flyt**: `plan_log.py` (db.py), `POST /api/plan/accept` (eier-token, kun neste GW), `GET /api/plan/history/<id>` med vurdering etter GW (fulgt/delvis/ikke, bytte- og kapteinsdelta), knapp på plan-kort, seksjon i Arkiv — `a09821a`
+- [x] **Live-GW-modus**: `live_gw.py` (bonus etter BPS, autobytter med formasjonsregler, VC tar over, live minilige-tabell), `GET /api/live/<id>/summary`, live-kort på Hjem med 60 s polling; rettet bonusfordeling ved likt BPS — `39c8657`
+- [x] **EO-bevisst kaptein**: `league_eo` + `eo_captain_options`, `GET /api/league/<id>/captain-eo`, anbefalt holdning etter avstand til lederen, tabell i Kaptein — `eee2b67`
+- [x] **Prisendringsprognose**: `price_forecast.py`, `GET /api/price-forecast[?user_id=]` (lag + watchlist), kort og piller i Priser — `01aa394`
+- [x] **Chip-vinduer fra `bootstrap["chips"]`** (vilkårlig antall sett/split, ukjente chips rapporteres) — `7dcf4cd`
+- [x] **Ærlighet/Arkiv**: per-spiller xPts og `ep_next` logges ved deadline; MAE/bias per GW, vår kaptein mot FPLs ep_next-kaptein, bytte-ROI over 3 GW, historiske backtester (også der vi taper); `GET /api/predictions/honesty` + seksjon i Arkiv — `54ac090`
 
 ### P2 · Modell og optimering
 
-- [ ] Sjekk xPts-nivå for toppspisser mot ekte data (Haaland ~6 i mock virker lavt; forsvarere topper pga. DEFCON + CS + `ep_blend`). Vurder `ep_blend` kun når `ep_next` er ferskt. *(model)*
-- [ ] Kalibrering per posisjon (bias −0,07 til −0,09 totalt; sjekk per pos/prisklasse). *(model)*
-- [ ] Usikkerhet: p10–p90 per spiller fra `uncertainty.py` koblet til xPts (brukes av cockpit-kortene). *(model)*
-- [ ] Planner: warm start / incumbent fra enkeltrunde-optimering for å kutte rot-heuristikk (~2–3 s per profil på én kjerne); vurder forhåndsberegning i cron for kjente brukere. *(optimizer)*
+- [x] Sjekk xPts-nivå for toppspisser mot ekte data (Haaland ~6 i mock virker lavt; forsvarere topper pga. DEFCON + CS + `ep_blend`). Vurder `ep_blend` kun når `ep_next` er ferskt. *(model)* — `ep_blend` kun nedover (`ep_blend_cap`), backtestet — `e47047e`
+- [x] Kalibrering per posisjon (bias −0,07 til −0,09 totalt; sjekk per pos/prisklasse). *(model)* — `attack_scale` per posisjon — `e47047e`
+- [x] Usikkerhet: p10–p90 per spiller fra `uncertainty.py` koblet til xPts (brukes av cockpit-kortene). *(model)* — eksakt poengfordeling i `xpts_dist.py`, bånd i API/UI — `e47047e`
+- [x] Planner: warm start / incumbent fra enkeltrunde-optimering for å kutte rot-heuristikk (~2–3 s per profil på én kjerne); vurder forhåndsberegning i cron for kjente brukere. *(optimizer)* — MIP-start implementert (`HiGHSWarm`; ga ikke målbar gevinst), delt multi-GW-cache + `/api/cron/precompute` — `8b04839`
 - [ ] Planner: modeller benkerekkefølge/autobytte-verdi og chips (BB/FH/WC) inne i flerrunde-MILP-en. *(optimizer)*
-- [ ] Rang-simulering og chip-MC forhåndsberegnet i cron + cache for tunge kall. *(platform)*
+- [x] Rang-simulering og chip-MC forhåndsberegnet i cron + cache for tunge kall: `shared_cache`-dekorator (delt SQLite, nøkkel per parametre + neste GW, `?fresh=1`), varmet av `/api/cron/precompute`. *(platform)*
 
 ### P3 · Fundament (Fase 4)
 
@@ -126,11 +126,11 @@ Environment, og som GitHub Actions secrets der det trengs for cron.
 
 | Navn | Status | Hvor satt | Verdi / format | Brukes i |
 |------|--------|-----------|----------------|----------|
-| `APP_URL` | ✅ satt | GH Actions secret | `https://fpl.kolakowski.no` | predictions-snapshot cron |
-| `VAPID_PUBLIC_KEY` | ❌ mangler | Render env | base64-streng (~88 tegn) | push subscribe + send |
+| `APP_URL` | ✅ satt | GH Actions secret | `https://fpl.kolakowski.no` | predictions-snapshot cron + **cron-jobs.yml** (push deadline/skade/pris, precompute) — jobbene hoppes over hvis secret mangler |
+| `VAPID_PUBLIC_KEY` | ❌ mangler | Render env | base64-streng (~88 tegn) | push subscribe + send (uten VAPID svarer `/api/cron/push/*` 503, som cron behandler som OK) |
 | `VAPID_PRIVATE_KEY` | ❌ mangler | Render env | base64-streng (~44 tegn) | push send |
 | `VAPID_SUBJECT` | ❌ mangler | Render env | `mailto:robert@kolakowski.no` | push send (kontakt-info) |
-| `CRON_TOKEN` | ⚠️ genereres av Render (`render.yaml`) — må kopieres til GH secret | Render env + GH secret | random 32-tegns string | **påkrevd i prod**: alle admin/cron-endepunkter (fail closed) + predictions-snapshot cron |
+| `CRON_TOKEN` | ⚠️ genereres av Render (`render.yaml`) — må kopieres til GH secret | Render env + GH secret | random 32-tegns string | **påkrevd i prod**: alle admin/cron-endepunkter (fail closed) + predictions-snapshot cron + **cron-jobs.yml** (`/api/cron/push/*`, `/api/cron/precompute`) |
 | `DATABASE_URL` | ❌ mangler | Render env | `postgresql://…` (Neon/Supabase/Render) | varig lagring av prefs, watchlist, push-abonnement, eier-tokens |
 | `WEB_CONCURRENCY` / `GUNICORN_THREADS` / `GUNICORN_TIMEOUT` | ✅ default (2 / 4 / 120) | render.yaml / Render env | heltall | `gunicorn.conf.py` |
 | `FOOTBALL_DATA_API_KEY` | ❌ mangler (valgfri) | Render env | API-token fra football-data.org | dommerstatistikk i predictions |
