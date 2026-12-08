@@ -36,6 +36,14 @@
     {
       "date": "2026-12-08",
       "category": "feature",
+      "title_no": "Varsler som faktisk kommer",
+      "title_en": "Notifications that actually arrive",
+      "body_no": "Serveren sjekker nå selv hver time: deadline-varsel ca. 24 t før (med kapteinforslag), skadenytt for spillere i laget og prisendringer over natta. Velg hvilke varsler du vil ha under Innstillinger. Ingen dobbeltvarsler.",
+      "body_en": "The server now checks every hour: a deadline reminder about 24 h before (with a captain suggestion), injury news for your players and overnight price changes. Choose which ones you want in Settings. No duplicates."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "feature",
       "title_no": "Skarpere poengprognoser + spenn",
       "title_en": "Sharper projections + ranges",
       "body_no": "Modellen er kalibrert per posisjon og lar ikke lenger FPLs formdrevne tall blåse opp spillere. Hver spiller viser nå et realistisk spenn (8 av 10 utfall), sjansen for 10+ poeng og for blank. Kapteinsvalget traff 0,4 poeng mer per runde i testene.",

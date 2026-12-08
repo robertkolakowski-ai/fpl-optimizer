@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import logging
 import random
 import threading
 import time
@@ -41,7 +43,9 @@ from . import ml_baseline
 from . import team_priors as team_priors_mod
 from . import push_notifications as push_mod
 from .cache import (
+    sqlite_cache_get,
     sqlite_cache_invalidate,
+    sqlite_cache_set,
     sqlite_cache_stats,
 )
 from .transfers import suggest_transfers
@@ -53,6 +57,7 @@ app = Flask(
     static_url_path="/static",
 )
 install_security(app)
+log = logging.getLogger("fpl_optimizer.web")
 
 
 # Service worker må serveres fra rot-scope eller med Service-Worker-Allowed-header.
@@ -2740,6 +2745,62 @@ def api_transfer_gain(user_id):
 
 
 _MGW_CACHE: dict = {}
+_MGW_TTL = 2 * 3600  # shared (SQLite) cache: survives worker restarts, filled by /api/cron/precompute
+
+
+def _mgw_summary(plan_list: list[dict]) -> dict:
+    """Compact summary so the frontend can compare profiles at a glance."""
+    transfers = sum(len(g.get("transfers") or []) for g in plan_list)
+    hits = sum(g.get("hit_cost", 0) for g in plan_list)
+    xpts_gain = round(sum(g.get("expected_points_gain", 0) for g in plan_list), 2)
+    return {"transfers": transfers, "hits": hits, "xpts_gain_total": xpts_gain}
+
+
+def multi_gw_payload(user_id: int, horizon: int = 6, ft_override: int | None = None) -> dict:
+    """All three risk profiles for a manager, memoised in-process and in SQLite.
+
+    The MILPs are the slowest thing in the app (≈2–4 s each on one core); they
+    are solved concurrently (HiGHS releases the GIL). The shared-cache key uses
+    the next GW + squad fingerprint rather than the per-worker data timestamp so
+    a cron-warmed result is reused by every gunicorn worker.
+    """
+    from .multi_gw import plan_transfers
+
+    players, teams, gameweeks, fixtures = _get_cached_data()
+    squad_players, bank, free_transfers = _user_context(user_id, players, gameweeks)
+    if ft_override is not None:
+        free_transfers = max(0, min(5, ft_override))
+    nxt = next((g.id for g in gameweeks if g.is_next), 0)
+    squad_fp = ",".join(str(p.id) for p in sorted(squad_players, key=lambda p: p.id))
+    mem_key = (user_id, horizon, free_transfers, round(bank, 1), _cache.get("ts"))
+    hit = _MGW_CACHE.get(mem_key)
+    if hit is not None:
+        return hit
+    shared_key = f"mgw:{user_id}:{horizon}:{free_transfers}:{round(bank, 1)}:{nxt}:" + hashlib.sha1(
+        squad_fp.encode()).hexdigest()[:12]
+    hit = sqlite_cache_get(shared_key, ttl_seconds=_MGW_TTL)
+    if hit is None:
+        def _plan(profile: str) -> dict:
+            p = plan_transfers(squad_players, players, fixtures, gameweeks,
+                               teams, bank, horizon, free_transfers=free_transfers, risk_profile=profile)
+            return {"plan": p, "summary": _mgw_summary(p), "profile": profile}
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            profs = ("safe", "balanced", "aggressive")
+            plans = dict(zip(profs, pool.map(_plan, profs)))
+        hit = {
+            "plans": plans,
+            "horizon": horizon,
+            "bank": round(bank, 1),
+            "free_transfers": free_transfers,
+            "plan": plans["balanced"]["plan"],  # back-compat: balanced as top-level "plan"
+            "computed_at": int(time.time()),
+        }
+        sqlite_cache_set(shared_key, hit)
+    if len(_MGW_CACHE) > 256:
+        _MGW_CACHE.clear()
+    _MGW_CACHE[mem_key] = hit
+    return hit
 
 
 @app.route("/api/multi-gw/<int:user_id>")
@@ -2747,75 +2808,107 @@ _MGW_CACHE: dict = {}
 def api_multi_gw(user_id):
     """Multi-gameweek transfer plan.
 
-    Returns three risk-profile variants in parallel: safe / balanced /
-    aggressive. The frontend renders these as Plan A (Trygg), Plan B (Balansert),
-    Plan C (Aggressiv) so the user picks based on their own risk tolerance —
-    not the model's view of "optimal".
+    Returns three risk-profile variants: safe / balanced / aggressive. The
+    frontend renders these as Plan A (Trygg), Plan B (Balansert), Plan C
+    (Aggressiv) so the user picks based on their own risk tolerance.
 
     Query params:
       horizon: planning horizon in GWs (default 6, range 3–6)
       profile: if set ("safe"|"balanced"|"aggressive"), returns only that
                variant (back-compat for callers that only want one plan)
+      free_transfers: override the estimated free transfers (0–5)
     """
     try:
-        horizon = int(request.args.get("horizon", 6))
-        horizon = max(3, min(6, horizon))
+        horizon = max(3, min(6, request.args.get("horizon", 6, type=int) or 6))
         single_profile = request.args.get("profile")
-
-        players, teams, gameweeks, fixtures = _get_cached_data()
-        squad_players, bank, free_transfers = _user_context(user_id, players, gameweeks)
         ft_override = request.args.get("free_transfers", type=int)
-        if ft_override is not None:
-            free_transfers = max(0, min(5, ft_override))
-
-        from .multi_gw import plan_transfers
-
-        def _summarize(plan_list: list[dict]) -> dict:
-            """Compact summary so frontend can compare profiles at a glance."""
-            transfers = sum(len(g.get("transfers") or []) for g in plan_list)
-            hits = sum(g.get("hit_cost", 0) for g in plan_list)
-            xpts_gain = round(sum(g.get("expected_points_gain", 0) for g in plan_list), 2)
-            return {"transfers": transfers, "hits": hits, "xpts_gain_total": xpts_gain}
-
-        def _plan(profile: str) -> dict:
-            p = plan_transfers(squad_players, players, fixtures, gameweeks,
-                               teams, bank, horizon, free_transfers=free_transfers, risk_profile=profile)
-            return {"plan": p, "summary": _summarize(p), "profile": profile}
-
         if single_profile in ("safe", "balanced", "aggressive"):
+            from .multi_gw import plan_transfers
+
+            players, teams, gameweeks, fixtures = _get_cached_data()
+            squad_players, bank, free_transfers = _user_context(user_id, players, gameweeks)
+            if ft_override is not None:
+                free_transfers = max(0, min(5, ft_override))
             plan = plan_transfers(squad_players, players, fixtures, gameweeks,
                                   teams, bank, horizon, free_transfers=free_transfers,
                                   risk_profile=single_profile)
             return jsonify({"plan": plan, "horizon": horizon, "bank": round(bank, 1),
                             "free_transfers": free_transfers, "profile": single_profile})
-
-        # Default: all three profiles, solved concurrently (HiGHS releases the
-        # GIL) and memoised per data snapshot — the MILPs are the slowest thing
-        # in the app (≈2–4 s each on one core).
-        key = (user_id, horizon, free_transfers, round(bank, 1), _cache.get("ts"))
-        hit = _MGW_CACHE.get(key)
-        if hit is None:
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                profs = ("safe", "balanced", "aggressive")
-                plans = dict(zip(profs, pool.map(_plan, profs)))
-            hit = {
-                "plans": plans,
-                "horizon": horizon,
-                "bank": round(bank, 1),
-                "free_transfers": free_transfers,
-                # Back-compat: also expose balanced as top-level "plan"
-                "plan": plans["balanced"]["plan"],
-            }
-            if len(_MGW_CACHE) > 256:
-                _MGW_CACHE.clear()
-            _MGW_CACHE[key] = hit
-        return jsonify(hit)
+        return jsonify(multi_gw_payload(user_id, horizon, ft_override))
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
             return jsonify({"error": "User not found"}), 404
-        return jsonify({"error": str(e)}), 500
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        log.exception("multi-gw failed for %s", user_id)
+        return jsonify({"error": "FPL API error"}), 502
+    except Exception:
+        log.exception("multi-gw failed for %s", user_id)
+        return jsonify({"error": "Could not build plan"}), 500
+
+
+@app.route("/api/cron/push/<kind>", methods=["POST"])
+@require_admin
+def api_cron_push(kind):
+    """Evaluate and send one push kind (deadline | injury | price) to all subscribers.
+
+    Idempotent (dedupe log in push_jobs), so the hourly cron can call it freely.
+    Body (optional): {"dry_run": true, "team_ids": [...]}
+    """
+    from . import push_jobs
+
+    if kind not in push_jobs.KINDS:
+        return jsonify({"error": "unknown kind"}), 400
+    data = request.get_json(silent=True) or {}
+    dry = bool(data.get("dry_run"))
+    if not push_mod.is_enabled() and not dry:
+        return jsonify({"ok": False, "error": "push disabled (VAPID keys missing)"}), 503
+    ids = data.get("team_ids") or sorted({int(s["team_id"]) for s in push_mod.list_subscriptions()})
+    players, teams, gameweeks, fixtures = _get_cached_data()
+
+    def _squad(uid: int):
+        if uid == DEMO_USER_ID:
+            return _demo_user_team()[0]
+        return load_user_team(uid, players, gameweeks)[0]
+
+    res = push_jobs.run(
+        kind, ids, players=players, gameweeks=gameweeks, load_squad=_squad,
+        load_watched=user_prefs.get_watched, load_prefs=user_prefs.get_prefs,
+        send=push_mod.broadcast_to_team, dry_run=dry,
+    )
+    return jsonify({"ok": True, **res})
+
+
+@app.route("/api/cron/precompute", methods=["POST"])
+@require_admin
+def api_cron_precompute():
+    """Warm the heavy caches (multi-GW plans) for known managers.
+
+    Called by .github/workflows/precompute.yml with X-Cron-Token. Known managers =
+    anyone who saved settings, followed players or subscribed to push.
+    Body (optional): {"team_ids": [...], "limit": 40, "budget_s": 240}
+    """
+    data = request.get_json(silent=True) or {}
+    ids = data.get("team_ids")
+    if not ids:
+        ids = set(user_prefs.list_known_team_ids())
+        try:
+            ids |= {int(s["team_id"]) for s in push_mod.list_subscriptions()}
+        except Exception:  # push table may not exist yet
+            pass
+        ids = sorted(ids)
+    limit = max(1, min(200, int(data.get("limit", 40))))
+    budget = max(5, min(600, int(data.get("budget_s", 240))))
+    t0 = time.time()
+    done, failed = [], []
+    for uid in ids[:limit]:
+        if time.time() - t0 > budget:
+            break
+        try:
+            multi_gw_payload(int(uid))
+            done.append(int(uid))
+        except Exception as e:  # one bad team must not stop the batch
+            failed.append({"team_id": uid, "error": type(e).__name__})
+    return jsonify({"ok": True, "warmed": len(done), "failed": failed, "known": len(ids),
+                    "seconds": round(time.time() - t0, 1)})
 
 
 @app.route("/api/chip-strategy/<int:user_id>")

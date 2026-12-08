@@ -1,0 +1,59 @@
+name: Cron jobs
+# Server-side jobs on Render, triggered from GitHub Actions (Render free has no cron).
+# All endpoints are idempotent and protected by X-Cron-Token (secret CRON_TOKEN, must
+# match Render). Requires repo secrets APP_URL and CRON_TOKEN.
+#
+#   hourly  :15  push deadline (sends once per GW when ≤26 h left) + injury (on flag change)
+#   daily 02:20  push price (FPL price changes land ~01:30 UTC)
+#   every 3 h    precompute multi-GW plans for known managers (warms the shared cache)
+
+on:
+  schedule:
+    - cron: '15 * * * *'
+    - cron: '20 2 * * *'
+    - cron: '40 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'deadline | injury | price | precompute'
+        required: true
+        default: precompute
+
+concurrency:
+  group: cron-jobs-${{ github.event.schedule || inputs.job }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+    steps:
+      - name: Pick jobs
+        id: pick
+        run: |
+          case "${{ github.event.schedule }}" in
+            '15 * * * *')   echo "jobs=push/deadline push/injury" >> "$GITHUB_OUTPUT" ;;
+            '20 2 * * *')   echo "jobs=push/price" >> "$GITHUB_OUTPUT" ;;
+            '40 */3 * * *') echo "jobs=precompute" >> "$GITHUB_OUTPUT" ;;
+            *)              j="${{ inputs.job }}"; [ "$j" = precompute ] || j="push/$j"; echo "jobs=$j" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Call endpoints
+        run: |
+          set -eu
+          if [ -z "${APP_URL:-}" ] || [ -z "${CRON_TOKEN:-}" ]; then
+            echo "::warning::APP_URL/CRON_TOKEN secrets not set — skipping"; exit 0
+          fi
+          for j in ${{ steps.pick.outputs.jobs }}; do
+            echo "== $j"
+            code=$(curl -sS -o out.json -w '%{http_code}' --max-time 300 -X POST "$APP_URL/api/cron/$j" \
+              -H 'Content-Type: application/json' -H "X-Cron-Token: $CRON_TOKEN" -d '{}')
+            cat out.json; echo
+            # 503 = push disabled (no VAPID keys yet) — not an error for the workflow
+            if [ "$code" != 200 ] && [ "$code" != 503 ]; then echo "::error::$j → HTTP $code"; exit 1; fi
+          done

@@ -105,10 +105,18 @@ def send_push(subscription: dict[str, Any], payload: dict[str, Any]) -> bool:
             ttl=60 * 60 * 24,  # 24t — varsler bør leveres innen 1 dag
         )
         return True
-    except Exception:
+    except Exception as e:
         # Push kan feile av mange grunner (gone-410, expired-401, etc).
-        # Vi catch'er alt for å ikke crashe ved en enkelt død sub.
+        # Vi catch'er alt for å ikke crashe ved en enkelt død sub; 404/410 betyr
+        # at abonnementet er borte for godt og skal ryddes (se broadcast_to_team).
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        if status in (404, 410):
+            raise SubscriptionGone(status) from e
         return False
+
+
+class SubscriptionGone(Exception):
+    """The push service says this endpoint no longer exists (404/410)."""
 
 
 def broadcast_to_team(team_id: int, payload: dict[str, Any]) -> dict[str, int]:
@@ -118,12 +126,15 @@ def broadcast_to_team(team_id: int, payload: dict[str, Any]) -> dict[str, int]:
     dead_endpoints = []
     for sub in subs:
         info = {"endpoint": sub["endpoint"], "keys": sub["keys"]}
-        ok = send_push(info, payload)
+        try:
+            ok = send_push(info, payload)
+        except SubscriptionGone:
+            ok = False
+            dead_endpoints.append(sub["endpoint"])
         if ok:
             sent += 1
         else:
             failed += 1
-            dead_endpoints.append(sub["endpoint"])
-    # Rydd opp endepunkter som returnerer 410 Gone (kan utvides senere med
-    # detaljert feilkategorisering)
-    return {"sent": sent, "failed": failed}
+    for ep in dead_endpoints:  # 404/410 Gone: the browser unsubscribed — forget it
+        remove_subscription(team_id, ep)
+    return {"sent": sent, "failed": failed, "removed": len(dead_endpoints)}

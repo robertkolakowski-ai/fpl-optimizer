@@ -175,3 +175,34 @@ def test_planner_hold_plan_feasible_for_weak_squad(world):
     rows = plan_to_rows(inp)
     for r in rows:
         assert r["expected_points_gain"] < 40, "gain must be relative to holding, not the whole XI"
+
+
+def test_best_xi_is_legal_and_hold_incumbent_is_feasible(world):
+    """The MIP start must satisfy every constraint, otherwise HiGHS silently drops it."""
+    from fpl_optimizer.planner import _best_xi
+
+    players, _, gameweeks, _ = world
+    squad = select_squad(players, budget=100.0).players
+    xi = _best_xi(squad, lambda p: p.xpts)
+    pos = [p.position for p in xi]
+    assert len(xi) == 11 and pos.count(1) == 1 and pos.count(2) >= 3 and pos.count(3) >= 2 and pos.count(4) >= 1
+    import highspy
+
+    seen = {}
+    orig = highspy.Highs.setSolution
+
+    def spy(self, sol):
+        r = orig(self, sol)
+        seen["status"] = r
+        return r
+
+    highspy.Highs.setSolution = spy
+    try:
+        from fpl_optimizer.planner import plan
+
+        res = plan(PlanInput(squad=[copy.copy(p) for p in squad], players=players, gameweeks=gameweeks,
+                             bank=1.0, free_transfers=1, horizon=3))
+    finally:
+        highspy.Highs.setSolution = orig
+    assert res["status"] == "optimal"
+    assert "status" in seen and seen["status"] == highspy.HighsStatus.kOk

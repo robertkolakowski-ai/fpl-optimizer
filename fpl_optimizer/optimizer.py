@@ -37,13 +37,45 @@ MAX_FREE_TRANSFERS = 5
 ROLL_VALUE = 1.2           # xPts value of carrying one free transfer forward
 
 
-def get_solver(msg: bool = False, time_limit: float = 20, gap: float | None = None):
-    """Fastest available MILP solver (HiGHS → CBC)."""
+def _warm_highs_class():
+    """HiGHS (highspy) that feeds the variables' initial values as a MIP start.
+
+    PuLP 3.3's in-process HiGHS interface ignores ``warmStart``; this subclass
+    passes a complete incumbent via ``Highs.setSolution`` before ``run()``.
+    """
+    from pulp import HiGHS
+
+    class HiGHSWarm(HiGHS):
+        def callSolver(self, lp):  # noqa: N802 - PuLP API
+            try:
+                import highspy
+
+                cols = sorted(lp.variables(), key=lambda v: v.index)
+                vals = [v.varValue for v in cols]
+                if vals and all(x is not None for x in vals):
+                    sol = highspy.HighsSolution()
+                    sol.col_value = [float(x) for x in vals]
+                    sol.value_valid = True
+                    lp.solverModel.setSolution(sol)
+            except Exception:  # pragma: no cover - warm start is an optimisation only
+                pass
+            lp.solverModel.run()
+
+    return HiGHSWarm
+
+
+def get_solver(msg: bool = False, time_limit: float = 20, gap: float | None = None, warm_start: bool = False):
+    """Fastest available MILP solver (HiGHS → CBC).
+
+    ``warm_start``: use the variables' ``setInitialValue`` values as a MIP start
+    (all variables must have one).
+    """
     try:
         from pulp import HiGHS
 
         kw = {"gapRel": gap} if gap else {}
-        s = HiGHS(msg=msg, timeLimit=time_limit, **kw)
+        cls = _warm_highs_class() if warm_start else HiGHS
+        s = cls(msg=msg, timeLimit=time_limit, **kw)
         if s.available():
             return s
     except Exception:  # pragma: no cover - optional dependency
@@ -52,7 +84,8 @@ def get_solver(msg: bool = False, time_limit: float = 20, gap: float | None = No
         warnings.simplefilter("ignore", DeprecationWarning)
         from pulp import PULP_CBC_CMD
 
-        return PULP_CBC_CMD(msg=msg, timeLimit=time_limit, **({"gapRel": gap} if gap else {}))
+        return PULP_CBC_CMD(msg=msg, timeLimit=time_limit, warmStart=warm_start,
+                            **({"gapRel": gap} if gap else {}))
 
 
 def _bin(prob: LpProblem, name: str):

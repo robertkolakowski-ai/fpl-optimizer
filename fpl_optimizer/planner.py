@@ -179,7 +179,10 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
         prob += n[t] <= (inp.max_transfers_per_gw if allow_transfers else 0)
         prob += n[t] - hits[t] <= ft[t]
         prob += ft[t + 1] <= ft[t] - (n[t] - hits[t]) + 1
-    prob.solve(get_solver(time_limit=12, gap=0.005))
+    warm = _set_hold_incumbent(inp, pool, gws, v, owned, x, y, c, b, s, bank, ft, hits)
+    # Gap 0.5 %: looser gaps (1–1.5 %) or shorter limits cost 2–14 xPts of objective
+    # on the mock squad for ~1–2 s saved; precompute in cron instead (/api/cron/precompute).
+    prob.solve(get_solver(time_limit=12, gap=0.005, warm_start=warm))
     status = "optimal" if prob.status == LpStatusOptimal else "not-optimal"
     if prob.status != LpStatusOptimal and value(prob.objective) is None:
         return {"gws": [], "objective": 0.0, "status": status}
@@ -206,6 +209,59 @@ def plan(inp: PlanInput, *, allow_transfers: bool = True) -> dict:
             "bank": float(value(bank[t]) or 0.0),
         })
     return {"gws": out, "objective": float(value(prob.objective) or 0.0), "status": status}
+
+
+def _best_xi(players: list[Player], score) -> list[Player]:
+    """Greedy legal XI (1 GK, ≥3 DEF, ≥2 MID, ≥1 FWD, ≤ max per position)."""
+    by_pos = {pos: sorted([p for p in players if p.position == pos], key=lambda p: -score(p)) for pos in (1, 2, 3, 4)}
+    xi = by_pos[1][:1]
+    for pos in (2, 3, 4):
+        xi += by_pos[pos][:STARTING_MIN[pos]]
+    rest = sorted([p for pos in (2, 3, 4) for p in by_pos[pos][STARTING_MIN[pos]:]], key=lambda p: -score(p))
+    count = {pos: sum(1 for p in xi if p.position == pos) for pos in (1, 2, 3, 4)}
+    for p in rest:
+        if len(xi) >= STARTING_SIZE:
+            break
+        if count[p.position] < STARTING_MAX[p.position]:
+            xi.append(p)
+            count[p.position] += 1
+    return xi
+
+
+def _set_hold_incumbent(inp, pool, gws, v, owned, x, y, c, b, s, bank, ft, hits) -> bool:
+    """MIP start = keep the squad (always feasible unless an owned player must go).
+
+    Gives HiGHS a good incumbent from node 0 so it prunes instead of searching
+    for a first feasible point. Returns False when the hold plan is infeasible.
+    """
+    if inp.exclude_ids & owned:
+        return False
+    squad = [p for p in pool if p.id in owned]
+    if len(squad) != SQUAD_SIZE:
+        return False
+    ft_val = max(0, min(inp.free_transfers, MAX_FREE_TRANSFERS))
+    for t in range(len(gws)):
+        xi = {p.id for p in _best_xi(squad, lambda p, t=t: v[p.id, t])}
+        cands = [pid for pid in xi if (pid, t) in c]
+        cap = max(cands, key=lambda pid: v[pid, t]) if cands else None
+        for p in pool:
+            x[p.id, t].setInitialValue(1 if p.id in owned else 0)
+            y[p.id, t].setInitialValue(1 if p.id in xi else 0)
+            if (p.id, t) in c:
+                c[p.id, t].setInitialValue(1 if p.id == cap else 0)
+            if (p.id, t) in b:
+                b[p.id, t].setInitialValue(0)
+            if (p.id, t) in s:
+                s[p.id, t].setInitialValue(0)
+        bank[t].setInitialValue(inp.bank)
+        hits[t].setInitialValue(0)
+    # ft[t+1] ≤ ft[t] + 1 when nothing is used (capped at MAX, floor 1 after GW 0)
+    seq = [ft_val]
+    for _ in range(len(gws)):
+        seq.append(max(1, min(MAX_FREE_TRANSFERS, seq[-1] + 1)))
+    for t, val in enumerate(seq):
+        ft[t].setInitialValue(val)
+    return True
 
 
 def _pair(sold: list[Player], bought: list[Player]) -> list[tuple[Player, Player]]:
