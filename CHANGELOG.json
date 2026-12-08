@@ -36,6 +36,14 @@
     {
       "date": "2026-12-08",
       "category": "feature",
+      "title_no": "Kaptein mot minligaen",
+      "title_en": "Captain vs your mini-league",
+      "body_no": "Kaptein-siden viser nå hvordan hvert valg slår ut mot rivalene dine: effektivt eierskap, forventet gevinst på ligaen og hvor stort svinget kan bli. Den foreslår trygt valg når du leder og differensial når du må jage.",
+      "body_en": "The captain page now shows how each choice plays out against your rivals: effective ownership, expected gain on the league and how big the swing can be. It suggests a safe pick when you lead and a differential when you need to chase."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "feature",
       "title_no": "Varsler som faktisk kommer",
       "title_en": "Notifications that actually arrive",
       "body_no": "Serveren sjekker nå selv hver time: deadline-varsel ca. 24 t før (med kapteinforslag), skadenytt for spillere i laget og prisendringer over natta. Velg hvilke varsler du vil ha under Innstillinger. Ingen dobbeltvarsler.",

@@ -115,3 +115,18 @@ def test_optimizer_and_player_modal(server, browser):
     page.wait_for_selector("#player-modal-content .xpts-why", timeout=15000)
     assert page.locator("#player-modal-content .xpts-why .xw-bar span").count() >= 3
     assert not errors, "\n".join(errors[:10])
+
+
+def test_captain_league_eo_and_player_link(server, browser):
+    """Returning user with a mini-league: EO table renders; .plink opens the modal by keyboard."""
+    errors: list[str] = []
+    page = _page(browser, errors)
+    page.add_init_script("localStorage.setItem('fpl_user_id','100001');localStorage.setItem('fpl_liga_active','9001');"
+                         "localStorage.setItem('fpl_tour_seen','1')")
+    page.goto(server + "#/kaptein", wait_until="domcontentloaded")
+    page.wait_for_selector("#captain-eo .eo-table", timeout=30000)
+    assert page.locator("#captain-eo tbody tr").count() >= 3
+    page.locator("#captain-eo .plink").first.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#player-modal-content .xpts-why", timeout=15000)
+    assert not errors, "\n".join(errors[:10])

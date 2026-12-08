@@ -357,3 +357,100 @@ def evaluate_transfer_rank_ev(
         "rank_worsens_pct": round(100 * worsened / n_paths, 1),
         "avg_rank_change": round(sum(delta) / n_paths, 2),  # negative = better
     }
+
+
+# ---------------------------------------------------------------------------
+# EO-aware captaincy (P2 «EO-bevisst kaptein»)
+# ---------------------------------------------------------------------------
+def league_eo(picks_by_member: dict[int, dict]) -> dict[int, float]:
+    """Effective ownership in the league as a multiplier (0–3): Σ multiplier / members.
+
+    Uses each pick's ``multiplier`` when present (bench = 0, captain = 2, TC = 3),
+    otherwise starting XI = 1 and captain = 2.
+    """
+    tot: Counter[int] = Counter()
+    n = 0
+    for data in picks_by_member.values():
+        picks = data.get("picks") or []
+        if not picks:
+            continue
+        n += 1
+        for pk in picks:
+            m = pk.get("multiplier")
+            if m is None:
+                m = (2 if pk.get("is_captain") else 1) if pk.get("position", 16) <= 11 else 0
+            tot[pk["element"]] += m
+    return {pid: v / n for pid, v in tot.items()} if n else {}
+
+
+def eo_captain_options(
+    your_xi: list[Player],
+    eo: dict[int, float],
+    players_by_id: dict[int, Player],
+    *,
+    candidates: int = 5,
+) -> dict[str, Any]:
+    """Relative score vs the league average for each captain choice.
+
+    Relative score R = Σ_i (m_i − EO_i)·X_i over every player anyone owns, where
+    m_i is *your* multiplier. Changing captain changes the mean by exactly the
+    xPts difference (EO cancels), but the *spread* differs a lot: captaining a
+    player the league owns and captains (EO≈2) neutralises him, a differential
+    leaves the swing in your hands. With independent players
+    Var(R) = Σ (m_i − EO_i)²·sd_i².
+
+    Returns per-candidate mean/sd/p10/p90 of R and three picks:
+    ``max_ev``, ``safe`` (lowest spread within 0.5 xPts of the best) and
+    ``differential`` (highest p90 of R — for chasing).
+    """
+    xi_ids = {p.id for p in your_xi}
+    universe = set(eo) | xi_ids
+    cands = sorted(your_xi, key=lambda p: -(p.xpts or 0))[:candidates]
+    out = []
+    for c in cands:
+        mean = var = 0.0
+        for pid in universe:
+            p = players_by_id.get(pid)
+            if p is None:
+                continue
+            m = (2 if pid == c.id else 1) if pid in xi_ids else 0
+            k = m - eo.get(pid, 0.0)
+            mean += k * (p.xpts or 0.0)
+            var += (k * (p.xpts_sd or 0.0)) ** 2
+        sd = var ** 0.5
+        out.append({
+            "player_id": c.id, "name": c.name, "xpts": c.xpts, "captain_ev": round(2 * (c.xpts or 0), 2),
+            "p10": c.xpts_p10, "p90": c.xpts_p90,
+            "league_eo": round(100 * eo.get(c.id, 0.0), 1),
+            "rel_mean": round(mean, 2), "rel_sd": round(sd, 2),
+            "rel_p10": round(mean - 1.2816 * sd, 1), "rel_p90": round(mean + 1.2816 * sd, 1),
+            "p_beat_league": round(_phi(mean / sd) if sd > 0 else (1.0 if mean > 0 else 0.0), 3),
+        })
+    if not out:
+        return {"options": []}
+    best = max(out, key=lambda o: o["xpts"] or 0)
+    near = [o for o in out if (best["xpts"] or 0) - (o["xpts"] or 0) <= 0.5]
+    safe = min(near, key=lambda o: o["rel_sd"])
+    diff = max(out, key=lambda o: o["rel_p90"])
+    return {"options": out, "max_ev": best["player_id"], "safe": safe["player_id"], "differential": diff["player_id"]}
+
+
+def _phi(z: float) -> float:
+    import math
+
+    return 0.5 * (1 + math.erf(z / 2 ** 0.5))
+
+
+def fetch_league_picks(league_id: int, gw: int, max_members: int = 50) -> tuple[dict[int, dict], list[dict]]:
+    """(picks_by_member, standings rows) for a classic league's top members."""
+    with make_client(30) as client:
+        standings = fetch_league_standings(client, league_id)
+        members = (standings.get("standings") or {}).get("results", [])[:max_members]
+        picks: dict[int, dict] = {}
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = {pool.submit(_fetch_member_picks, client, m["entry"], gw): m["entry"] for m in members}
+            for fut in as_completed(futs):
+                data = fut.result()
+                if data:
+                    picks[futs[fut]] = data
+    return picks, members

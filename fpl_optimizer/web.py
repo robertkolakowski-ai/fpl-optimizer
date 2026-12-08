@@ -815,6 +815,56 @@ def api_league_intelligence(league_id):
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/api/league/<int:league_id>/captain-eo")
+@rate_limit(per_minute=12)
+def api_league_captain_eo(league_id):
+    """EO-aware captain options for ``user_id`` in a mini-league.
+
+    EO comes from rivals' latest public picks (the upcoming GW's picks are
+    hidden until the deadline — standard proxy). Cached 30 min per league/GW/user.
+    """
+    uid = request.args.get("user_id", type=int)
+    if not uid:
+        return jsonify({"error": "user_id required"}), 400
+    try:
+        from .planner import _best_xi
+
+        players, teams, gameweeks, fixtures = _get_cached_data()
+        cur = next((g for g in gameweeks if g.is_current), None) or next((g for g in gameweeks if g.is_next), None)
+        nxt = next((g for g in gameweeks if g.is_next), cur)
+        if cur is None:
+            return jsonify({"error": "No active GW"}), 400
+        key = f"capeo:{league_id}:{cur.id}:{uid}:{_cache.get('ts')}"
+        hit = sqlite_cache_get(key, ttl_seconds=1800)
+        if hit is not None:
+            return jsonify(hit)
+        picks, members = league_intel.fetch_league_picks(league_id, cur.id, max_members=50)
+        picks.pop(uid, None)  # EO of the *others*
+        if not picks:
+            return jsonify({"error": "Could not fetch league picks"}), 502
+        eo = league_intel.league_eo(picks)
+        squad, _bank, _ft = _user_context(uid, players, gameweeks)
+        xi = _best_xi(squad, lambda p: p.xpts or 0)
+        by_id = {p.id: p for p in players}
+        res = league_intel.eo_captain_options(xi, eo, by_id)
+        me = next((m for m in members if m.get("entry") == uid), None)
+        leader = members[0] if members else None
+        res.update({
+            "league_id": league_id, "eo_gw": cur.id, "for_gw": nxt.id if nxt else None,
+            "members_analyzed": len(picks),
+            "your_rank": me.get("rank") if me else None,
+            "gap_to_leader": (int(leader.get("total", 0)) - int(me.get("total", 0))) if me and leader else None,
+        })
+        # Suggest a stance: leading/close → safe; chasing → differential.
+        gap = res.get("gap_to_leader")
+        res["stance"] = "safe" if gap is not None and gap <= 10 else ("differential" if gap is not None and gap > 40 else "max_ev")
+        sqlite_cache_set(key, res)
+        return jsonify(res)
+    except Exception:
+        log.exception("captain-eo failed for league %s", league_id)
+        return jsonify({"error": "Could not compute league captaincy"}), 500
+
+
 @app.route("/api/league/<int:league_id>/transfer-ev")
 def api_league_transfer_ev(league_id):
     """Evaluate a candidate transfer's effect on YOUR rank distribution in this league.

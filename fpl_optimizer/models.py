@@ -125,6 +125,7 @@ class Player:
     xpts_p90: float | None = None
     p_haul: float | None = None     # P(≥10 pts)
     p_blank: float | None = None    # P(≤2 pts)
+    xpts_sd: float | None = None    # standard deviation of next-GW points
     p_start: float = 0.0
     p_avail: float = 1.0
     # Per-component score breakdown (form, ppg, xG, xA, clean_sheets, bonus, ict, fixture_ease)

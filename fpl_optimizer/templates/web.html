@@ -2891,6 +2891,8 @@
   .po-hold { margin:0; font-size:0.8rem; color: var(--text-muted); }
 .xw-band{font-size:var(--fs-xs,.75rem);color:var(--text-muted);margin:.35rem 0}.xw-band b{color:var(--text-default);font-family:var(--font-mono)}
 .push-kinds{border:0;padding:.25rem 0 0;margin:0;display:grid;gap:.4rem}.push-kinds label{display:flex;gap:.5rem;align-items:center;min-height:44px;font-size:var(--fs-small,.85rem);cursor:pointer}.push-kinds input{width:20px;height:20px;accent-color:var(--accent,#c58b2a)}
+.captain-eo .eo-table{width:100%;border-collapse:collapse;font-size:var(--fs-small,.85rem)}.captain-eo .eo-table th,.captain-eo .eo-table td{padding:.45rem .5rem;border-bottom:1px solid var(--border-subtle);text-align:left}.captain-eo .num{text-align:right;font-family:var(--font-mono);white-space:nowrap}.captain-eo tr.eo-rec{background:var(--accent-subtle,rgba(197,139,42,.08))}.captain-eo .pill{margin-left:.25rem}
+.plink{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;color:inherit;font:inherit}.plink:focus-visible{outline:2px solid var(--accent,#c58b2a);outline-offset:2px;border-radius:2px}
 </style>
 </head>
 <body>
@@ -4299,6 +4301,8 @@
             <h3 class="plan-section-title plan-section-title--sub" data-i18n="captain.alts">Top 5 alternativer</h3>
             <div class="captain-alt-grid" id="captain-alt-grid"></div>
           </section>
+
+          <section class="captain-eo" id="captain-eo" hidden aria-live="polite"></section>
 
           <section class="captain-compare" id="captain-compare">
             <h3 class="plan-section-title plan-section-title--sub" data-i18n="captain.compare">Sammenlign to spillere</h3>
@@ -6680,7 +6684,50 @@ async function loadCaptainView() {
       : null;
     if (gw) $('kaptein-gw').textContent = `GW ${gw.id}`;
     renderCaptainView();
+    loadCaptainEO();
   } catch (e) { console.warn('loadCaptainView failed', e); }
+}
+
+// EO-bevisst kaptein i valgt minilige: forventning er lik uansett EO, men
+// spredningen mot ligaen er det du velger (trygg = dekk ligaen, differensial = jag).
+function _activeLeagueId() {
+  const v = localStorage.getItem('fpl_liga_active') || localStorage.getItem('fpl_league_id');
+  return v && /^\d+$/.test(v) ? v : null;
+}
+async function loadCaptainEO() {
+  const el = $('captain-eo');
+  const lid = _activeLeagueId();
+  if (!el || !AppState.userId || !lid) { if (el) el.hidden = true; return; }
+  const isNo = currentLocale === 'no';
+  el.hidden = false;
+  el.innerHTML = `<h3 class="plan-section-title plan-section-title--sub">${isNo ? 'I minligaen din' : 'In your mini-league'}</h3><div class="skel-line" style="height:64px"></div>`;
+  try {
+    const d = await fetch(`/api/league/${lid}/captain-eo?user_id=${encodeURIComponent(AppState.userId)}`).then(r => r.json());
+    if (d.error || !d.options || !d.options.length) { el.hidden = true; return; }
+    const tag = { max_ev: isNo ? 'Høyest forventet' : 'Highest EV', safe: isNo ? 'Trygg (dekker ligaen)' : 'Safe (covers league)', differential: isNo ? 'Differensial (jag)' : 'Differential (chase)' };
+    const stanceTxt = d.stance === 'safe'
+      ? (isNo ? 'Du ligger godt an — dekk ligaen og unngå store sving.' : 'You are well placed — cover the league and avoid big swings.')
+      : d.stance === 'differential'
+        ? (isNo ? `Du er ${d.gap_to_leader} poeng bak — du trenger sving, vurder en differensial.` : `You are ${d.gap_to_leader} points behind — you need swing, consider a differential.`)
+        : (isNo ? 'Velg høyest forventet poeng.' : 'Pick the highest expected points.');
+    const rows = d.options.map(o => {
+      const tags = ['max_ev', 'safe', 'differential'].filter(k => d[k] === o.player_id)
+        .map(k => `<span class="pill${k === d.stance ? ' ok' : ''}">${tag[k]}</span>`).join(' ');
+      return `<tr${d[d.stance] === o.player_id ? ' class="eo-rec"' : ''}>
+        <th scope="row">${playerLink(o.player_id, o.name)} ${tags}</th>
+        <td class="num">${fmtX(o.xpts)}</td>
+        <td class="num">${Math.round(o.league_eo)}%</td>
+        <td class="num">${o.rel_mean >= 0 ? '+' : ''}${fmtX(o.rel_mean)}</td>
+        <td class="num">${Math.round(o.rel_p10)} … ${o.rel_p90 >= 0 ? '+' : ''}${Math.round(o.rel_p90)}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<h3 class="plan-section-title plan-section-title--sub">${isNo ? 'I minligaen din' : 'In your mini-league'} <span class="muted small">· ${d.members_analyzed} ${isNo ? 'lag' : 'teams'}${d.your_rank ? ` · ${isNo ? 'du er nr.' : 'you are #'} ${d.your_rank}` : ''}</span></h3>
+      <p class="small">${stanceTxt}</p>
+      <div class="table-wrap"><table class="eo-table">
+        <thead><tr><th scope="col">${isNo ? 'Kaptein' : 'Captain'}</th><th scope="col" class="num">xPts</th><th scope="col" class="num" title="${isNo ? 'Effektivt eierskap i ligaen (kaptein teller dobbelt)' : 'Effective ownership in the league (captain counts double)'}">EO</th><th scope="col" class="num">${isNo ? 'Mot ligaen' : 'Vs league'}</th><th scope="col" class="num">${isNo ? 'Sving (8 av 10)' : 'Swing (8 in 10)'}</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <p class="muted small">${isNo ? 'EO fra rivalenes siste lag (nye lag er skjult til deadline). «Mot ligaen» = forventet poeng du tar på snittet i ligaen denne runden.' : 'EO from rivals\' latest teams (new picks are hidden until the deadline). “Vs league” = expected points gained on the league average this GW.'}</p>`;
+  } catch (e) { el.hidden = true; }
 }
 
 function rankPicksByRisk(picks, risk) {
@@ -6691,8 +6738,15 @@ function rankPicksByRisk(picks, risk) {
       const form = parseFloat(p.form) || 0;
       const xg = p.xG || p.xg || 0;
       const ownership = parseFloat(p.selected_by_percent || p.ownership || 50);
-      if (risk === 'safe') return xpts + form * 0.4 + (100 - ownership) * 0.001;
-      if (risk === 'aggressive') return xpts + xg * 0.5 - ownership * 0.05;
+      // Basert på poengfordelingen (xpts_dist): trygg = høyt gulv (p10) + eierskap som
+      // beskytter rangen; offensiv = sjanse for 10+ (haul) og lav eierandel.
+      if (p.p10 != null && p.p_haul != null) {
+        if (risk === 'safe') return 0.6 * xpts + 0.4 * p.p10 + ownership * 0.01;
+        if (risk === 'aggressive') return 0.5 * xpts + 12 * p.p_haul - ownership * 0.01;
+        return xpts;
+      }
+      if (risk === 'safe') return xpts + form * 0.1 + ownership * 0.01;
+      if (risk === 'aggressive') return xpts + xg * 0.5 - ownership * 0.02;
       return xpts;
     };
     return score(b) - score(a);
@@ -11338,9 +11392,18 @@ function fdrBadge(diff, opp, isHome) {
   return `<span class="fdr-cell fdr-${diff}" style="font-size:0.7rem;padding:0.12rem 0.35rem;border-radius:4px;white-space:nowrap;">${opp}${suffix}</span>`;
 }
 
-function playerLink(p) {
-  return `<span style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;" onclick="event.stopPropagation();openPlayerModal(${p.id})">${p.name}</span>`;
+function playerLink(p, name) {
+  // Ekte <button> (tastatur + skjermleser), escapet navn, ingen inline onclick.
+  if (p == null || typeof p !== 'object') p = { id: p, name };
+  return `<button type="button" class="plink" data-player-id="${Number(p.id) || 0}">${esc(p.name || '')}</button>`;
 }
+// Capture-fase: åpner modalen før rad-klikk (tidligere event.stopPropagation inline).
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.plink[data-player-id]');
+  if (!b) return;
+  e.stopPropagation();
+  openPlayerModal(Number(b.dataset.playerId));
+}, true);
 function fmtBand(p) {
   // p10–p90 band (80 % of outcomes); accepts {p10,p90} or player {xpts_p10,xpts_p90}
   const lo = p.p10 != null ? p.p10 : p.xpts_p10, hi = p.p90 != null ? p.p90 : p.xpts_p90;

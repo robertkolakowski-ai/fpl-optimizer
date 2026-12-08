@@ -153,3 +153,5 @@ def attach_quantiles(players, force: bool = False) -> None:
         p.xpts_p10, p.xpts_p50, p.xpts_p90 = round(q10, 1), round(q50, 1), round(q90, 1)
         p.p_haul = round(sum(v for x, v in pmf.items() if x >= 10), 3)
         p.p_blank = round(sum(v for x, v in pmf.items() if x <= 2), 3)
+        mean = sum(x * v for x, v in pmf.items())
+        p.xpts_sd = round(max(0.0, sum(x * x * v for x, v in pmf.items()) - mean * mean) ** 0.5, 2)

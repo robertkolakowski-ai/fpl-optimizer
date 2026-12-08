@@ -480,7 +480,7 @@ def compute_xpts(
         p.xpts_breakdown = {k: round(v, 2) for k, v in breakdown.items()}
         p.xpts_fixtures = fixtures_next
         p._xdist = xdist  # inputs for xpts_dist (not serialised)
-        p.xpts_p10 = p.xpts_p50 = p.xpts_p90 = p.p_haul = p.p_blank = None
+        p.xpts_p10 = p.xpts_p50 = p.xpts_p90 = p.p_haul = p.p_blank = p.xpts_sd = None
         _ = team_games
     from .xpts_dist import attach_quantiles  # local: xpts_dist imports rules from here
     attach_quantiles(players, force=True)  # exact convolution, ~0.1 ms/player
