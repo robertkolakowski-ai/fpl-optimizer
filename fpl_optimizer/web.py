@@ -1593,6 +1593,8 @@ def api_captain_picks():
                 "xpts_horizon": p.xpts_horizon,
                 "p_start": p.p_start,
                 "captain_ev": round(p.xpts * 2, 2),
+                "p10": p.xpts_p10, "p50": p.xpts_p50, "p90": p.xpts_p90,
+                "p_haul": p.p_haul, "p_blank": p.p_blank,
                 "num_fixtures": num_fixtures,
                 "is_dgw": num_fixtures >= 2,
                 "expected_points": p.xpts,

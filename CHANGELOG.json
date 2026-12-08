@@ -35,6 +35,14 @@
   "entries": [
     {
       "date": "2026-12-08",
+      "category": "feature",
+      "title_no": "Skarpere poengprognoser + spenn",
+      "title_en": "Sharper projections + ranges",
+      "body_no": "Modellen er kalibrert per posisjon og lar ikke lenger FPLs formdrevne tall blåse opp spillere. Hver spiller viser nå et realistisk spenn (8 av 10 utfall), sjansen for 10+ poeng og for blank. Kapteinsvalget traff 0,4 poeng mer per runde i testene.",
+      "body_en": "The model is calibrated per position and no longer lets FPL's form-driven numbers inflate players. Every player now shows a realistic range (8 in 10 outcomes), the chance of 10+ points and of a blank. Captain picks scored 0.4 points more per GW in backtests."
+    },
+    {
+      "date": "2026-12-08",
       "category": "platform",
       "title_no": "Nettleser-test i CI",
       "title_en": "Browser test in CI",

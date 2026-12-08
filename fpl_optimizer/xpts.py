@@ -54,8 +54,13 @@ class XptsParams:
     defcon_dispersion: float = 6.0       # NegBin r (smaller = more variance)
     bonus_fixture_elasticity: float = 0.5
     ep_blend: float = 0.25               # weight of FPL's ep_next in the next-GW figure
+    ep_blend_cap: float | None = 0.0     # max UPWARD pull from ep_next (0 = only news-driven downgrades)
     cs_multiplier: float = 0.85          # Poisson CS slightly optimistic for top defences (calibration)
     finishing_weight: float = 0.0        # weight of real goals/assists vs xG/xA (finishing skill)
+    # Per-position calibration of attacking returns (GK, DEF, MID, FWD). xG/xA systematically
+    # under-shoot realised FPL returns for attackers (penalties, deflections, FPL's generous
+    # assist rules); fitted on 2024-25..2026-27 so mean predicted == mean actual per position.
+    attack_scale: tuple[float, float, float, float] = (1.0, 1.0, 1.1, 1.05)
 
 
 DEFAULT_PARAMS = XptsParams()
@@ -342,8 +347,9 @@ def fixture_xpts(
     p_start = mm.p_avail * mm.p_start
 
     appearance = mm.p_play + mm.p60
-    goals = rates.xg90 * xmins / 90.0 * att_factor * GOAL_PTS[pos]
-    assists = rates.xa90 * xmins / 90.0 * att_factor * ASSIST_PTS
+    att_scale = params.attack_scale[pos - 1]
+    goals = rates.xg90 * xmins / 90.0 * att_factor * GOAL_PTS[pos] * att_scale
+    assists = rates.xa90 * xmins / 90.0 * att_factor * ASSIST_PTS * att_scale
     p_cs = math.exp(-lam_against * m_frac)
     clean_sheet = mm.p60 * p_cs * CS_PTS[pos] * params.cs_multiplier
     conceded = 0.0
@@ -423,6 +429,7 @@ def compute_xpts(
         by_gw: dict[int, float] = {}
         breakdown: dict[str, float] = {k: 0.0 for k in BREAKDOWN_LABELS}
         fixtures_next: list[dict] = []
+        xdist: list[dict] = []
         for i, gw in enumerate(gws):
             total = 0.0
             # Availability news mainly concerns the next GW; later GWs regress to fit.
@@ -437,6 +444,17 @@ def compute_xpts(
                 if i == 0:
                     for k in breakdown:
                         breakdown[k] += fx[k]
+                    att = lam_for / max(ts.goals_for_rate, 0.2)
+                    xdist.append({
+                        "p_avail": mm_gw.p_avail, "p_start": mm_gw.p_start, "p_sub": mm_gw.p_sub,
+                        "mins_start": mm_gw.mins_start, "mins_sub": mm_gw.mins_sub,
+                        "g90": rates.xg90 * att * params.attack_scale[p.position - 1],
+                        "a90": rates.xa90 * att * params.attack_scale[p.position - 1],
+                        "lam_against": lam_against, "cs_mult": params.cs_multiplier,
+                        "saves90": rates.saves90 * (lam_against / tm.league_goals) ** 0.6,
+                        "dc90": rates.dc90, "dc_r": params.defcon_dispersion,
+                        "bonus90": rates.bonus90, "yellow90": rates.yellow90,
+                    })
                     fixtures_next.append({"opponent": opp, "home": home, "xpts": round(fx["total"], 2),
                                           "p_cs": round(fx["p_cs"], 3), "lam_for": round(lam_for, 2),
                                           "lam_against": round(lam_against, 2)})
@@ -444,7 +462,11 @@ def compute_xpts(
         model_next = by_gw.get(gw0, 0.0)
         # Blend with FPL's own ep_next for the immediate GW (it knows press-conference news).
         if params.ep_blend and p.ep_next is not None and gw0 in by_gw and by_team_gw.get((p.team, gw0)):
-            blended = (1 - params.ep_blend) * model_next + params.ep_blend * float(p.ep_next or 0)
+            adj = params.ep_blend * (float(p.ep_next or 0) - model_next)
+            cap = params.ep_blend_cap
+            # Cap upward pulls only: FPL's ep_next is form-driven and inflates hot streaks,
+            # but its downward moves carry press-conference news we must not dampen.
+            blended = model_next + (min(cap, adj) if cap is not None else adj)
             if mm.p_avail == 0:
                 blended = 0.0
             by_gw[gw0] = blended
@@ -457,7 +479,11 @@ def compute_xpts(
         p.p_avail = round(mm.p_avail, 3)
         p.xpts_breakdown = {k: round(v, 2) for k, v in breakdown.items()}
         p.xpts_fixtures = fixtures_next
+        p._xdist = xdist  # inputs for xpts_dist (not serialised)
+        p.xpts_p10 = p.xpts_p50 = p.xpts_p90 = p.p_haul = p.p_blank = None
         _ = team_games
+    from .xpts_dist import attach_quantiles  # local: xpts_dist imports rules from here
+    attach_quantiles(players, force=True)  # exact convolution, ~0.1 ms/player
     return tm
 
 

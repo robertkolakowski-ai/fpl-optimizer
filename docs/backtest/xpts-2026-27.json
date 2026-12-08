@@ -3,12 +3,12 @@
   "gws": "5-10",
   "metrics": {
     "model": {
-      "mae": 1.724,
-      "rmse": 2.555,
-      "pearson": 0.424,
-      "spearman": 0.505,
-      "bias": -0.092,
-      "top11_avg_pts": 4.73
+      "mae": 1.734,
+      "rmse": 2.557,
+      "pearson": 0.423,
+      "spearman": 0.506,
+      "bias": -0.062,
+      "top11_avg_pts": 4.8
     },
     "form": {
       "pearson": 0.351,
@@ -23,8 +23,8 @@
   },
   "captain": {
     "model": {
-      "avg_pts": 7.5,
-      "total": 45
+      "avg_pts": 6.5,
+      "total": 39
     },
     "form": {
       "avg_pts": 4.5,
@@ -95,7 +95,7 @@
     },
     {
       "gw": 10,
-      "model": "Gabriel dos Santos Magalhães 8",
+      "model": "Bryan Mbeumo 2",
       "form": "Ezri Konsa Ngoyo 8",
       "points_per_game": "João Pedro Junqueira de Jesus 0",
       "most_selected": "Erling Haaland 2",
@@ -108,33 +108,33 @@
       {
         "target_gw": 4,
         "n": 364,
-        "model_r": 0.369,
+        "model_r": 0.367,
         "fpl_xp_r": 0.406,
-        "model_mae": 2.093,
+        "model_mae": 2.106,
         "fpl_xp_mae": 2.047
       },
       {
         "target_gw": 5,
         "n": 387,
-        "model_r": 0.402,
+        "model_r": 0.4,
         "fpl_xp_r": 0.395,
-        "model_mae": 1.887,
+        "model_mae": 1.897,
         "fpl_xp_mae": 1.887
       },
       {
         "target_gw": 6,
         "n": 406,
-        "model_r": 0.343,
+        "model_r": 0.344,
         "fpl_xp_r": 0.351,
-        "model_mae": 1.782,
+        "model_mae": 1.789,
         "fpl_xp_mae": 1.817
       },
       {
         "target_gw": "avg",
         "n": 1157,
-        "model_r": 0.371,
+        "model_r": 0.37,
         "fpl_xp_r": 0.384,
-        "model_mae": 1.921,
+        "model_mae": 1.931,
         "fpl_xp_mae": 1.917
       }
     ]

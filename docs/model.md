@@ -37,9 +37,9 @@ Data: vaastav/Fantasy-Premier-League (offentlig historikk).
 
 | Sesong (GW) | n | MAE | RMSE | Pearson | Spearman | Bias | Topp-11 snitt |
 |---|---|---|---|---|---|---|---|
-| 2024-25 (5–38) | 14 135 | 1,63 | 2,52 | **0,443** | 0,505 | −0,07 | 5,70 |
-| 2025-26 (5–38) | 13 897 | 1,78 | 2,66 | **0,410** | 0,496 | −0,07 | 4,74 |
-| 2026-27 (5–10) | 2 553 | 1,72 | 2,56 | **0,424** | 0,505 | −0,09 | 4,73 |
+| 2024-25 (5–38) | 14 135 | 1,64 | 2,52 | **0,444** | 0,506 | −0,04 | 5,77 |
+| 2025-26 (5–38) | 13 897 | 1,79 | 2,66 | **0,410** | 0,496 | −0,04 | 4,82 |
+| 2026-27 (5–10) | 2 553 | 1,73 | 2,56 | **0,423** | 0,506 | −0,06 | 4,80 |
 
 Naive rangeringer (samme spillere):
 
@@ -56,10 +56,10 @@ per spiller per runde.
 
 | Sesong | xPts | Gammel composite* | Poeng per kamp | Mest eid | Form | Fasit (beste) |
 |---|---|---|---|---|---|---|
-| 2024-25 | 7,26 | 6,85 | 8,44 | 7,12 | 5,68 | 15,35 |
-| 2025-26 | 6,50 | 6,35 | 6,00 | 5,35 | 5,32 | 14,18 |
-| 2026-27 | 7,50 | 6,83 | 2,83 | 6,17 | 4,50 | 14,00 |
-| **Samlet (75 GW)** | **6,84** | 6,53 | 6,77 | 6,15 | 5,50 | — |
+| 2024-25 | 7,97 | 6,85 | 8,44 | 7,12 | 5,68 | 15,35 |
+| 2025-26 | 6,59 | 6,35 | 6,00 | 5,35 | 5,32 | 14,18 |
+| 2026-27 | 6,50 | 6,83 | 2,83 | 6,17 | 4,50 | 14,00 |
+| **Samlet (74 GW)** | **7,24** | 6,53 | 6,77 | 6,15 | 5,50 | — |
 
 \* composite med per-90-korrigeringen (K3). Med den opprinnelige composite-en var tallene
 6,59 / 7,03 / 6,83. Kapteinsvalg har høy varians; forskjeller under ~0,5 poeng per runde
@@ -79,13 +79,42 @@ der FPL har minst like mye informasjon som modellen:
 
 ### Kalibrering
 
-Kjør `scripts/backtest_xpts.py --grid` (eller `/tmp/grid.py`-mønsteret) for å søke i parametre.
+Kjør `scripts/backtest_xpts.py --grid` for å søke i parametre.
 Gjeldende standardverdier (`XptsParams`): `shrink_minutes=450`, `recent_vs_season=0.75`,
-`cs_multiplier=0.85`, `finishing_weight=0` (ekte mål og assist i tillegg til xG og xA ga ingen gevinst),
-`ep_blend=0.25`.
+`cs_multiplier=0.85`, `finishing_weight=0` (ekte mål og assist i tillegg til xG og xA ga ingen gevinst).
 
-Kalibreringskurven er nær diagonalen. Avvikene er størst for toppforsvarere (overvurdert med ~0,3) og
-topp-midtbanespillere (undervurdert med ~0,6 i bøtta 5+).
+**Per posisjon (des. 2026).** Uten justering lå snitt-prediksjonen under fasit for MID (×1,04–1,06)
+og FWD (×1,04–1,08) i alle tre sesonger, mest for MID i prisklassen ≥ 5,5M (×1,06–1,12). xG/xA
+undervurderer realiserte FPL-returer (straffer, FPLs rause assist-regler). `attack_scale =
+(1,0; 1,0; 1,10; 1,05)` skalerer mål og assist for GK/DEF/MID/FWD. Effekt: bias −0,07 → −0,04,
+topp-11 +0,07–0,08 per spiller per runde, og kaptein 6,84 → 7,24 i snitt. MAE øker med 0,01
+fordi poengfordelingen er skjev; det er rangering som teller for beslutningene.
+
+**FPLs ep_next (`ep_blend=0.25`, `ep_blend_cap=0`).** Testet mot de ekte `xP{g}`-filene som ep_next
+for runde *g + 1* (2025-26):
+
+| Variant | MAE | r | Kaptein |
+|---|---|---|---|
+| Ingen blanding | 1,715 | 0,428 | 9,12 |
+| 25 % blanding, symmetrisk (gammel) | 1,712 | 0,423 | 8,75 |
+| 25 % blanding, maks +0,3 opp | 1,694 | 0,428 | 9,12 |
+| **25 % blanding, kun ned (ny)** | **1,676** | **0,431** | **9,12** |
+
+FPLs ep_next er formdrevet og blåser opp «hot streaks». Den får derfor bare trekke ned, for
+pressekonferanse-nyheter og tvil. Dette fjernet også mock-oppblåsingen av forsvarere (Gabriel 6,2 → 5,0).
+
+### Usikkerhet: p10–p90 (`xpts_dist.py`)
+
+Poengfordelingen for neste runde regnes eksakt med diskret konvolusjon fra de samme inputene som
+xPts:
+- en minutt-tilstandsblanding (ingen, innbytter, start < 60, start ≥ 60);
+- Poisson for mål, assist, baklengs og redninger;
+- Bernoulli for clean sheet, DEFCON og gult kort;
+- bonus fordelt på 1, 2 og 3 poeng.
+
+Dobbeltrunder konvolveres. Ut kommer `xpts_p10/p50/p90`, `p_haul` (P ≥ 10) og `p_blank` (P ≤ 2),
+for ca. 0,1 ms per spiller. Fordelingens snitt treffer xPts innenfor ~3 %. Komponentene regnes som
+uavhengige gitt minutter, så halen er litt for smal.
 
 ## 4. Optimizer 2.0
 

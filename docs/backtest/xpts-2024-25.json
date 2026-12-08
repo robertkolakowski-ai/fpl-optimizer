@@ -3,12 +3,12 @@
   "gws": "5-38",
   "metrics": {
     "model": {
-      "mae": 1.627,
-      "rmse": 2.521,
-      "pearson": 0.443,
-      "spearman": 0.505,
-      "bias": -0.071,
-      "top11_avg_pts": 5.7
+      "mae": 1.638,
+      "rmse": 2.519,
+      "pearson": 0.444,
+      "spearman": 0.506,
+      "bias": -0.037,
+      "top11_avg_pts": 5.77
     },
     "form": {
       "pearson": 0.349,
@@ -23,8 +23,8 @@
   },
   "captain": {
     "model": {
-      "avg_pts": 7.26,
-      "total": 247
+      "avg_pts": 7.97,
+      "total": 271
     },
     "form": {
       "avg_pts": 5.68,
@@ -104,7 +104,7 @@
     },
     {
       "gw": 11,
-      "model": "Erling Haaland 5",
+      "model": "Mohamed Salah 14",
       "form": "Chris Wood 2",
       "points_per_game": "Mohamed Salah 14",
       "most_selected": "Erling Haaland 5",
@@ -266,7 +266,7 @@
     },
     {
       "gw": 29,
-      "model": "Chris Wood 2",
+      "model": "Bruno Borges Fernandes 17",
       "form": "Marc Cucurella Saseta 2",
       "points_per_game": "Cole Palmer 0",
       "most_selected": "Chris Wood 2",

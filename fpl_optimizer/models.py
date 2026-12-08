@@ -119,6 +119,12 @@ class Player:
     xpts_breakdown: dict = field(default_factory=dict)
     xpts_fixtures: list = field(default_factory=list)
     xmins: float = 0.0
+    # Next-GW points band (xpts_dist.attach_quantiles, lazy — None until a view asks)
+    xpts_p10: float | None = None
+    xpts_p50: float | None = None
+    xpts_p90: float | None = None
+    p_haul: float | None = None     # P(≥10 pts)
+    p_blank: float | None = None    # P(≤2 pts)
     p_start: float = 0.0
     p_avail: float = 1.0
     # Per-component score breakdown (form, ppg, xG, xA, clean_sheets, bonus, ict, fixture_ease)

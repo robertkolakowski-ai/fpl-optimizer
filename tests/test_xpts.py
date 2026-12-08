@@ -130,13 +130,52 @@ def test_goalkeeper_has_no_goal_threat_dominance_and_gets_saves():
 
 def test_ep_blend_only_affects_next_gw():
     fixtures, gws = _world({2: [(1, 2), (3, 4)], 3: [(2, 1), (4, 3)]})
-    a = _player(1, team=1, pos=3, ep_next=12.0)
-    compute_xpts([a], fixtures, gws, _teams(), horizon=2)
     from fpl_optimizer.xpts import DEFAULT_PARAMS
+    prm = replace(DEFAULT_PARAMS, ep_blend_cap=None)  # uncapped: ep_next may pull up
+    a = _player(1, team=1, pos=3, ep_next=12.0)
+    compute_xpts([a], fixtures, gws, _teams(), horizon=2, params=prm)
     b = _player(1, team=1, pos=3, ep_next=12.0)
     compute_xpts([b], fixtures, gws, _teams(), horizon=2, params=replace(DEFAULT_PARAMS, ep_blend=0.0))
     assert a.xpts > b.xpts
     assert a.xpts_by_gw[3] == pytest.approx(b.xpts_by_gw[3])
+
+
+def test_ep_blend_default_only_pulls_down():
+    """Default: a hot-streak ep_next can't inflate xPts, but a news-driven low ep_next lowers it."""
+    fixtures, gws = _world({2: [(1, 2), (3, 4)]})
+    from fpl_optimizer.xpts import DEFAULT_PARAMS
+    base = _player(1, team=1, pos=3, ep_next=None)
+    compute_xpts([base], fixtures, gws, _teams(), horizon=1, params=replace(DEFAULT_PARAMS, ep_blend=0.0))
+    hot = _player(1, team=1, pos=3, ep_next=15.0)
+    compute_xpts([hot], fixtures, gws, _teams(), horizon=1)
+    cold = _player(1, team=1, pos=3, ep_next=0.5)
+    compute_xpts([cold], fixtures, gws, _teams(), horizon=1)
+    assert hot.xpts == pytest.approx(base.xpts, abs=0.01)
+    assert cold.xpts < base.xpts - 0.3
+
+
+def test_points_band_is_consistent_with_xpts():
+    fixtures, gws = _world({2: [(1, 2), (3, 4)]})
+    p = _player(1, team=1, pos=4, xG=6.0)
+    compute_xpts([p], fixtures, gws, _teams(), horizon=1)
+    from fpl_optimizer.xpts_dist import gw_pmf
+    pmf = gw_pmf(p)
+    assert sum(pmf.values()) == pytest.approx(1.0, abs=1e-3)
+    mean = sum(x * v for x, v in pmf.items())
+    assert mean == pytest.approx(p.xpts_model, rel=0.08)
+    assert p.xpts_p10 <= p.xpts_p50 <= p.xpts_p90
+    assert p.xpts_p90 >= p.xpts + 2  # attackers have a fat right tail
+    assert 0 < p.p_haul < 0.5 and 0 < p.p_blank < 1
+
+
+def test_double_gameweek_band_is_wider():
+    single, gws1 = _world({2: [(1, 2), (3, 4)]})
+    double, gws2 = _world({2: [(1, 2), (3, 4), (2, 1), (4, 3)]})
+    a = _player(1, team=1, pos=3)
+    b = _player(1, team=1, pos=3)
+    compute_xpts([a], single, gws1, _teams(), horizon=1)
+    compute_xpts([b], double, gws2, _teams(), horizon=1)
+    assert b.xpts_p90 - b.xpts_p10 > a.xpts_p90 - a.xpts_p10
 
 
 def test_explain_returns_labelled_components():

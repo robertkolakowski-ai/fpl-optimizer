@@ -2889,6 +2889,7 @@
   .po-moves { list-style:none; margin:0; padding:0; font-size:0.8rem; display:grid; gap:4px; }
   .po-gain { font-family: var(--font-mono); color: var(--ok); font-size:0.72rem; margin-left:4px; }
   .po-hold { margin:0; font-size:0.8rem; color: var(--text-muted); }
+.xw-band{font-size:var(--fs-xs,.75rem);color:var(--text-muted);margin:.35rem 0}.xw-band b{color:var(--text-default);font-family:var(--font-mono)}
 </style>
 </head>
 <body>
@@ -8012,9 +8013,13 @@ function explainCaptain(p) {
   }
 
   const lead = parts.join(', ');
+  const band = (p.p10 != null && p.p90 != null)
+    ? (isNo ? ` (typisk ${fmtBand(p)}${p.p_haul != null ? `, ${Math.round(p.p_haul*100)} % sjanse for 10+` : ''})`
+            : ` (typically ${fmtBand(p)}${p.p_haul != null ? `, ${Math.round(p.p_haul*100)}% chance of 10+` : ''})`)
+    : '';
   return isNo
-    ? `${lead}. Forventet poeng denne uka: ${epStr}.${eoNarrative}${riskNote}`
-    : `${lead}. Expected this week: ${epStr}.${eoNarrative}${riskNote}`;
+    ? `${lead}. Forventet poeng denne uka: ${epStr}${band}.${eoNarrative}${riskNote}`
+    : `${lead}. Expected this week: ${epStr}${band}.${eoNarrative}${riskNote}`;
 }
 function findCostingPlayer(picks) {
   // Heuristic: starter with bad form or high rotation risk
@@ -11329,6 +11334,12 @@ function fdrBadge(diff, opp, isHome) {
 function playerLink(p) {
   return `<span style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;" onclick="event.stopPropagation();openPlayerModal(${p.id})">${p.name}</span>`;
 }
+function fmtBand(p) {
+  // p10–p90 band (80 % of outcomes); accepts {p10,p90} or player {xpts_p10,xpts_p90}
+  const lo = p.p10 != null ? p.p10 : p.xpts_p10, hi = p.p90 != null ? p.p90 : p.xpts_p90;
+  if (lo == null || hi == null) return '';
+  return `${Math.round(lo)}–${Math.round(hi)}`;
+}
 function fmtX(v, d = 1) { const n = Number(v); return Number.isFinite(n) ? n.toFixed(d) : '–'; }
 
 function playerRow(p, full) {
@@ -11372,6 +11383,7 @@ function xptsWhy(p, opts = {}) {
     <div class="xw-head"><span>${isNo ? 'Hvorfor' : 'Why'} <b>${fmtX(p.xpts)} xPts</b></span>${p.xpts_horizon != null ? `<span class="xw-h">${fmtX(p.xpts_horizon)} ${isNo ? 'over horisonten' : 'over horizon'}</span>` : ''}</div>
     <div class="xw-bar" role="img" aria-label="${parts.map(x => `${x.label} ${x.v.toFixed(1)}`).join(', ')}">${bar}</div>
     <ul class="xw-legend">${legend}</ul>
+    ${!opts.compact && p.xpts_p10 != null ? `<div class="xw-band">${isNo ? '8 av 10 utfall' : '8 in 10 outcomes'}: <b>${fmtBand(p)}</b> ${isNo ? 'poeng' : 'pts'}${p.p_haul != null ? ` · ${Math.round(p.p_haul * 100)} % ${isNo ? 'sjanse for 10+' : 'chance of 10+'}` : ''}${p.p_blank != null ? ` · ${Math.round(p.p_blank * 100)} % ${isNo ? 'for ≤2' : 'for ≤2'}` : ''}</div>` : ''}
     ${fx && !opts.compact ? `<div class="xw-fxs">${fx}</div>` : ''}
   </div>`;
 }

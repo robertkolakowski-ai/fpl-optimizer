@@ -3,12 +3,12 @@
   "gws": "5-38",
   "metrics": {
     "model": {
-      "mae": 1.778,
+      "mae": 1.788,
       "rmse": 2.658,
       "pearson": 0.41,
       "spearman": 0.496,
-      "bias": -0.071,
-      "top11_avg_pts": 4.74
+      "bias": -0.041,
+      "top11_avg_pts": 4.82
     },
     "form": {
       "pearson": 0.319,
@@ -23,8 +23,8 @@
   },
   "captain": {
     "model": {
-      "avg_pts": 6.5,
-      "total": 221
+      "avg_pts": 6.59,
+      "total": 224
     },
     "form": {
       "avg_pts": 5.32,
@@ -338,7 +338,7 @@
     },
     {
       "gw": 37,
-      "model": "Gabriel dos Santos Magalhães 6",
+      "model": "Bruno Borges Fernandes 9",
       "form": "Erling Haaland 9",
       "points_per_game": "Erling Haaland 9",
       "most_selected": "Erling Haaland 9",
@@ -360,73 +360,73 @@
       {
         "target_gw": 3,
         "n": 299,
-        "model_r": 0.166,
+        "model_r": 0.165,
         "fpl_xp_r": 0.166,
-        "model_mae": 2.344,
+        "model_mae": 2.36,
         "fpl_xp_mae": 2.565
       },
       {
         "target_gw": 25,
         "n": 426,
-        "model_r": 0.392,
+        "model_r": 0.393,
         "fpl_xp_r": 0.413,
-        "model_mae": 1.706,
+        "model_mae": 1.719,
         "fpl_xp_mae": 1.662
       },
       {
         "target_gw": 30,
         "n": 412,
-        "model_r": 0.418,
+        "model_r": 0.413,
         "fpl_xp_r": 0.308,
-        "model_mae": 1.779,
+        "model_mae": 1.792,
         "fpl_xp_mae": 1.932
       },
       {
         "target_gw": 4,
         "n": 349,
-        "model_r": 0.38,
+        "model_r": 0.376,
         "fpl_xp_r": 0.354,
-        "model_mae": 2.023,
+        "model_mae": 2.039,
         "fpl_xp_mae": 2.148
       },
       {
         "target_gw": 5,
         "n": 370,
-        "model_r": 0.313,
+        "model_r": 0.315,
         "fpl_xp_r": 0.308,
-        "model_mae": 1.877,
+        "model_mae": 1.889,
         "fpl_xp_mae": 1.951
       },
       {
         "target_gw": 6,
         "n": 402,
-        "model_r": 0.361,
+        "model_r": 0.363,
         "fpl_xp_r": 0.356,
-        "model_mae": 1.779,
+        "model_mae": 1.789,
         "fpl_xp_mae": 1.821
       },
       {
         "target_gw": 7,
         "n": 414,
-        "model_r": 0.384,
+        "model_r": 0.386,
         "fpl_xp_r": 0.336,
-        "model_mae": 1.735,
+        "model_mae": 1.744,
         "fpl_xp_mae": 1.848
       },
       {
         "target_gw": 9,
         "n": 421,
-        "model_r": 0.359,
+        "model_r": 0.361,
         "fpl_xp_r": 0.323,
-        "model_mae": 1.773,
+        "model_mae": 1.78,
         "fpl_xp_mae": 1.851
       },
       {
         "target_gw": 10,
         "n": 419,
-        "model_r": 0.515,
+        "model_r": 0.517,
         "fpl_xp_r": 0.378,
-        "model_mae": 1.66,
+        "model_mae": 1.667,
         "fpl_xp_mae": 1.877
       },
       {
@@ -434,7 +434,7 @@
         "n": 3512,
         "model_r": 0.365,
         "fpl_xp_r": 0.327,
-        "model_mae": 1.853,
+        "model_mae": 1.864,
         "fpl_xp_mae": 1.962
       }
     ]
