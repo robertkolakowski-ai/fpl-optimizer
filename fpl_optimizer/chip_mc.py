@@ -30,21 +30,59 @@ def chip_half(chip: str) -> int:
     return 1 if chip.endswith("1") else 2
 
 
-def _chip_allowed_in_gw(chip: str, gw: int) -> bool:
-    return gw <= HALF_SPLIT if chip_half(chip) == 1 else gw > HALF_SPLIT
-
+ChipWindows = dict  # code ("BB1") -> (start_event, stop_event), inclusive
+DEFAULT_WINDOWS: ChipWindows = {f"{c}{h}": ((1, HALF_SPLIT) if h == 1 else (HALF_SPLIT + 1, 38))
+                                for h in (1, 2) for c in CHIP_TYPES}
 
 _FPL_CHIP = {"wildcard": "WC", "freehit": "FH", "bboost": "BB", "3xc": "TC"}
 
 
-def available_chip_codes(chips_used: list[dict]) -> list[str]:
-    """Chip codes still available given FPL entry-history ``chips`` [{name, event}]."""
+def windows_from_bootstrap(chips: list[dict] | None) -> ChipWindows:
+    """Chip windows from ``bootstrap-static['chips']`` (name, number, start/stop_event).
+
+    Lets the app follow FPL rule changes (e.g. different split GW, extra chip
+    sets) without a code change. Chip kinds the model cannot value (anything not
+    WC/FH/BB/TC) are ignored. Falls back to the 2025/26 two-halves rules.
+    """
+    out: ChipWindows = {}
+    for c in chips or []:
+        kind = _FPL_CHIP.get(str(c.get("name", "")).lower())
+        if not kind:
+            continue
+        try:
+            start, stop, num = int(c.get("start_event") or 1), int(c.get("stop_event") or 38), int(c.get("number") or 1)
+        except (TypeError, ValueError):
+            continue
+        out[f"{kind}{num}"] = (start, stop)
+    return out or dict(DEFAULT_WINDOWS)
+
+
+def unsupported_chips(chips: list[dict] | None) -> list[str]:
+    """Names of chips in bootstrap the model cannot value (shown as a note in the UI)."""
+    return sorted({str(c.get("name")) for c in chips or [] if str(c.get("name", "")).lower() not in _FPL_CHIP})
+
+
+def _chip_allowed_in_gw(chip: str, gw: int, windows: ChipWindows | None = None) -> bool:
+    lo, hi = (windows or DEFAULT_WINDOWS).get(chip, (0, -1))
+    return lo <= gw <= hi
+
+
+def available_chip_codes(chips_used: list[dict], windows: ChipWindows | None = None) -> list[str]:
+    """Chip codes still available given FPL entry-history ``chips`` [{name, event}].
+
+    A used chip consumes the copy whose window contains the GW it was played in.
+    """
+    windows = windows or DEFAULT_WINDOWS
     used = set()
     for c in chips_used or []:
         kind = _FPL_CHIP.get(c.get("name", ""))
-        if kind:
-            used.add(f"{kind}{1 if (c.get('event') or 0) <= HALF_SPLIT else 2}")
-    return [c for c in CHIP_NAMES_DEFAULT if c not in used]
+        ev = c.get("event") or 0
+        if not kind:
+            continue
+        match = next((code for code, (lo, hi) in sorted(windows.items())
+                      if code.startswith(kind) and lo <= ev <= hi and code not in used), None)
+        used.add(match or f"{kind}{1 if ev <= HALF_SPLIT else 2}")
+    return [c for c in sorted(windows, key=lambda k: (k[2:], CHIP_TYPES.index(k[:2]))) if c not in used]
 
 
 def _fixture_counts(fixtures: list[Fixture], gws: list[int]) -> dict[tuple[int, int], int]:
@@ -124,8 +162,8 @@ def _chip_value(chip: str, gw: int, m: dict[str, float], realised: bool = False)
     return 0.0
 
 
-def _solve_dp(chips: list[str], gws: list[int], metrics: dict[int, dict[str, float]]
-              ) -> tuple[float, dict[str, int | None]]:
+def _solve_dp(chips: list[str], gws: list[int], metrics: dict[int, dict[str, float]],
+              windows: ChipWindows | None = None) -> tuple[float, dict[str, int | None]]:
     """Exact DP over (used-mask, gw index); one chip per GW."""
     bit = {c: 1 << i for i, c in enumerate(chips)}
     memo: dict[tuple[int, int], tuple[float, str | None]] = {}
@@ -138,7 +176,7 @@ def _solve_dp(chips: list[str], gws: list[int], metrics: dict[int, dict[str, flo
             return memo[key][0]
         best, choice = solve(used, i + 1), None
         for c in chips:
-            if used & bit[c] or not _chip_allowed_in_gw(c, gws[i]):
+            if used & bit[c] or not _chip_allowed_in_gw(c, gws[i], windows):
                 continue
             val = _chip_value(c, gws[i], metrics[gws[i]]) + solve(used | bit[c], i + 1)
             if val > best:
@@ -205,6 +243,7 @@ def simulate_chips(
     n_simulations: int = 500,
     top_pool: int = 80,
     seed: int = 42,
+    windows: ChipWindows | None = None,
 ) -> dict[str, Any]:
     """Chip timing: **plan ex-ante, evaluate with Monte Carlo**.
 
@@ -218,8 +257,9 @@ def simulate_chips(
     """
     if not remaining_gws:
         return {"error": "No remaining gameweeks"}
-    chips = [c for c in (chips_available or list(CHIP_NAMES_DEFAULT))
-             if any(_chip_allowed_in_gw(c, g) for g in remaining_gws)]
+    windows = windows or DEFAULT_WINDOWS
+    chips = [c for c in (chips_available or list(windows))
+             if c in windows and any(_chip_allowed_in_gw(c, g, windows) for g in remaining_gws)]
     del gameweeks
     generic = not squad_ids
     if generic:
@@ -227,15 +267,26 @@ def simulate_chips(
     means = player_gw_means(players, fixtures, remaining_gws)
     pool = sorted(players, key=lambda p: -sum(means[p.id].values()))[:top_pool]
     pool += [p for p in players if p.id in squad_ids and p not in pool]
-    halves = [[c for c in chips if chip_half(c) == h] for h in (1, 2)]
-    half_gws = {h: [g for g in remaining_gws if (g <= HALF_SPLIT) == (h == 1)] for h in (1, 2)}
+    # One DP per chip *set* (copy number). Sets whose windows overlap are merged
+    # so the one-chip-per-GW rule still holds across them.
+    groups: list[list[str]] = []
+    for num in sorted({c[2:] for c in chips}):
+        g = [c for c in chips if c[2:] == num]
+        span = set().union(*(range(windows[c][0], windows[c][1] + 1) for c in g))
+        for other in groups:
+            if span & set().union(*(range(windows[c][0], windows[c][1] + 1) for c in other)):
+                other.extend(g)
+                break
+        else:
+            groups.append(g)
 
     # 1–2: ex-ante plan
     exp_m = _expected_metrics(pool, means, remaining_gws, squad_ids)
     plan: dict[str, int | None] = {c: None for c in chips}
-    for h, hchips in enumerate(halves, start=1):
-        if hchips and half_gws[h]:
-            _, alloc = _solve_dp(hchips, half_gws[h], exp_m)
+    for gchips in groups:
+        ggws = [g for g in remaining_gws if any(_chip_allowed_in_gw(c, g, windows) for c in gchips)]
+        if ggws:
+            _, alloc = _solve_dp(gchips, ggws, exp_m, windows)
             plan.update(alloc)
 
     # 3: Monte Carlo evaluation
@@ -252,7 +303,7 @@ def simulate_chips(
                 v = _chip_value(c, gw, metrics[gw], realised=True)
                 realised[c].append(v)
                 path += v
-            allowed = [g for g in remaining_gws if _chip_allowed_in_gw(c, g)]
+            allowed = [g for g in remaining_gws if _chip_allowed_in_gw(c, g, windows)]
             if allowed:
                 best_g = max(allowed, key=lambda g: _chip_value(c, g, metrics[g]))
                 hindsight[c][best_g] += 1
@@ -263,7 +314,9 @@ def simulate_chips(
         "remaining_gws": remaining_gws,
         "method": "ex-ante DP on expected xPts, Monte Carlo evaluation",
         "squad_basis": "template" if generic else "user",
-        "rules": "2 × each chip: set 1 valid GW1-19, set 2 valid GW20-38; one chip per GW",
+        "rules": "; ".join(f"{c} GW{lo}–{hi}" for c, (lo, hi) in sorted(windows.items(), key=lambda kv: (kv[1], kv[0])))
+                 + "; one chip per GW",
+        "windows": {c: list(w) for c, w in windows.items()},
         "expected_extra_points": round(sum(totals) / max(1, n_simulations), 1),
         "expected_extra_points_p10": round(_pct(totals, 0.10), 1),
         "expected_extra_points_p90": round(_pct(totals, 0.90), 1),
@@ -277,7 +330,7 @@ def simulate_chips(
             "avg_gain_when_played": round(_chip_value(c, g, exp_m[g]), 2),   # back-compat alias
             "play_probability": round(100 * hindsight[c][g] / n_simulations, 1),  # hindsight-best share
             "n_paths": hindsight[c][g],
-        } for g in remaining_gws if _chip_allowed_in_gw(c, g)]
+        } for g in remaining_gws if _chip_allowed_in_gw(c, g, windows)]
         per_gw.sort(key=lambda x: x["expected_gain"], reverse=True)
         gw = plan.get(c)
         rec = next((r for r in per_gw if r["gw"] == gw), None)

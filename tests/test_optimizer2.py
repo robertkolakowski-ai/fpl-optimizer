@@ -206,3 +206,29 @@ def test_best_xi_is_legal_and_hold_incumbent_is_feasible(world):
         highspy.Highs.setSolution = orig
     assert res["status"] == "optimal"
     assert "status" in seen and seen["status"] == highspy.HighsStatus.kOk
+
+
+def test_chip_windows_follow_bootstrap():
+    """Windows come from bootstrap['chips'], not a hard-coded GW19 split."""
+    boot = [{"name": "bboost", "number": 1, "start_event": 1, "stop_event": 16},
+            {"name": "bboost", "number": 2, "start_event": 17, "stop_event": 38},
+            {"name": "3xc", "number": 1, "start_event": 1, "stop_event": 38},
+            {"name": "manager", "number": 1, "start_event": 23, "stop_event": 38}]
+    w = chip_mc.windows_from_bootstrap(boot)
+    assert w == {"BB1": (1, 16), "BB2": (17, 38), "TC1": (1, 38)}
+    assert chip_mc.unsupported_chips(boot) == ["manager"]
+    assert chip_mc._chip_allowed_in_gw("BB2", 17, w) and not chip_mc._chip_allowed_in_gw("BB1", 17, w)
+    # a BB played in GW17 consumes the second copy under these rules
+    assert chip_mc.available_chip_codes([{"name": "bboost", "event": 17}], w) == ["BB1", "TC1"]
+    assert chip_mc.windows_from_bootstrap([]) == chip_mc.DEFAULT_WINDOWS
+
+
+def test_chip_mc_respects_custom_windows(world):
+    players, _, gameweeks, fixtures = world
+    remaining = [g.id for g in gameweeks if not g.finished]
+    lo = remaining[0]
+    w = {"BB1": (lo, lo + 2), "TC1": (lo, 38)}
+    r = chip_mc.simulate_chips(players, remaining, fixtures, gameweeks, n_simulations=60, windows=w)
+    assert set(r["chips"]) == {"BB1", "TC1"}
+    assert lo <= r["plan"]["BB1"] <= lo + 2
+    assert r["plan"]["BB1"] != r["plan"]["TC1"]  # same set → one chip per GW

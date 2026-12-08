@@ -5416,13 +5416,13 @@ async function loadChipMonteCarlo(remainingChips, usedChips) {
       mcEl.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${esc(data.error || 'No data')}</div>`;
       return;
     }
-    // FPL-chipnavn → MC-nøkler (hver chip finnes to ganger: sett 1 GW1–19, sett 2 GW20–38).
-    // Vi viser det neste tilgjengelige settet (tidligste anbefalte GW).
+    // FPL-chipnavn → MC-nøkler. Vinduene kommer fra bootstrap['chips'] (data.windows),
+    // f.eks. sett 1 GW1–19 og sett 2 GW20–38. Vi viser neste tilgjengelige sett.
     const mcKind = { wildcard: 'WC', bboost: 'BB', '3xc': 'TC', freehit: 'FH' };
     const labels = { wildcard: 'Wildcard', bboost: 'Bench Boost', '3xc': 'Triple Captain', freehit: 'Free Hit' };
     const cards = remainingChips.map(chipName => {
       const kind = mcKind[chipName];
-      const cands = [kind + '1', kind + '2'].map(k => data.chips[k] ? { key: k, ...data.chips[k] } : null).filter(Boolean);
+      const cands = Object.keys(data.chips).filter(k => k.startsWith(kind)).map(k => ({ key: k, ...data.chips[k] }));
       if (!cands.length) return '';
       cands.sort((x, y) => (x.best_gw || 99) - (y.best_gw || 99));
       const c = cands[0];

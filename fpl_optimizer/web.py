@@ -857,6 +857,7 @@ def api_chips_monte_carlo():
         n_sims = max(50, min(2000, n_sims))
         chips_available = None
         squad_ids = None
+        windows = chip_mc.windows_from_bootstrap(_get_chip_windows())
         uid = request.args.get("user_id", type=int)
         if uid is not None:
             try:
@@ -868,13 +869,14 @@ def api_chips_monte_carlo():
                     with make_client(15) as client:
                         used = fetch_entry_history(client, uid).get("chips", [])
                 squad_ids = {p.id for p in squad_players}
-                chips_available = chip_mc.available_chip_codes(used)
+                chips_available = chip_mc.available_chip_codes(used, windows)
             except Exception as e:  # fall back to generic (all chips, average team)
                 app.logger.info("chip MC user context failed: %s", e)
         result = chip_mc.simulate_chips(
             players, remaining, fixtures, gameweeks, n_simulations=n_sims,
-            chips_available=chips_available, squad_ids=squad_ids,
+            chips_available=chips_available, squad_ids=squad_ids, windows=windows,
         )
+        result["unsupported_chips"] = chip_mc.unsupported_chips(_get_chip_windows())
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
