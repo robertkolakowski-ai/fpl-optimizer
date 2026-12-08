@@ -295,6 +295,9 @@ RECENT_GWS = 6
 XPTS_HORIZON = 6
 
 
+LAST_TOTAL_PLAYERS = 11_000_000  # bootstrap["total_players"], updated by load_data (price forecast)
+
+
 def load_data(with_xpts: bool = True) -> tuple[list[Player], dict[int, Team], list[Gameweek], list[Fixture], list[dict]]:
     """Fetch and parse everything; by default also runs the xPts engine.
 
@@ -317,6 +320,8 @@ def load_data(with_xpts: bool = True) -> tuple[list[Player], dict[int, Team], li
     players = parse_players(bootstrap)
     fixtures = parse_fixtures(raw_fixtures)
     chip_windows = bootstrap.get("chips", [])
+    global LAST_TOTAL_PLAYERS
+    LAST_TOTAL_PLAYERS = int(bootstrap.get("total_players") or LAST_TOTAL_PLAYERS)
 
     if with_xpts:
         for p in players:

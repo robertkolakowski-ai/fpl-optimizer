@@ -36,6 +36,14 @@
     {
       "date": "2026-12-08",
       "category": "feature",
+      "title_no": "Prisprognose for i natt",
+      "title_en": "Tonight's price forecast",
+      "body_no": "Pris-siden viser hvilke spillere som trolig stiger eller faller i natt, og et eget kort for laget ditt og spillerne du følger. Det er et estimat, fordi FPL holder algoritmen hemmelig.",
+      "body_en": "The price page shows which players will likely rise or fall tonight, plus a card for your team and followed players. It is an estimate because FPL keeps the algorithm secret."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "feature",
       "title_no": "Kaptein mot minligaen",
       "title_en": "Captain vs your mini-league",
       "body_no": "Kaptein-siden viser nå hvordan hvert valg slår ut mot rivalene dine: effektivt eierskap, forventet gevinst på ligaen og hvor stort svinget kan bli. Den foreslår trygt valg når du leder og differensial når du må jage.",

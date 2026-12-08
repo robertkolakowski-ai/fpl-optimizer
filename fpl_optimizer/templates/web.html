@@ -2893,6 +2893,7 @@
 .push-kinds{border:0;padding:.25rem 0 0;margin:0;display:grid;gap:.4rem}.push-kinds label{display:flex;gap:.5rem;align-items:center;min-height:44px;font-size:var(--fs-small,.85rem);cursor:pointer}.push-kinds input{width:20px;height:20px;accent-color:var(--accent,#c58b2a)}
 .captain-eo .eo-table{width:100%;border-collapse:collapse;font-size:var(--fs-small,.85rem)}.captain-eo .eo-table th,.captain-eo .eo-table td{padding:.45rem .5rem;border-bottom:1px solid var(--border-subtle);text-align:left}.captain-eo .num{text-align:right;font-family:var(--font-mono);white-space:nowrap}.captain-eo tr.eo-rec{background:var(--accent-subtle,rgba(197,139,42,.08))}.captain-eo .pill{margin-left:.25rem}
 .plink{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;color:inherit;font:inherit}.plink:focus-visible{outline:2px solid var(--accent,#c58b2a);outline-offset:2px;border-radius:2px}
+.price-forecast{margin-bottom:1.25rem}.pf-list{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}.pf-list li{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:.6rem;align-items:center;min-height:40px}.pf-bar{height:6px;background:var(--border-subtle);border-radius:3px;overflow:hidden}.pf-bar span{display:block;height:100%}.pf-bar .rise{background:var(--ok)}.pf-bar .fall{background:var(--danger)}.pill.bad{background:var(--danger-subtle,rgba(200,60,60,.12));color:var(--danger)}
 </style>
 </head>
 <body>
@@ -4339,10 +4340,11 @@
       <!-- ==================== NEWS: PRICES ==================== -->
       <div class="nav-panel" id="nav-news-prices">
         <div class="section">
-          <div class="section-title" style="color:var(--ok)">Price Risers</div>
+          <section id="price-forecast-team" class="price-forecast" hidden aria-live="polite"></section>
+          <div class="section-title" style="color:var(--ok)" data-i18n="prices.risers">Prisstigere</div>
           <div class="loader" id="prices-loader"><div class="spinner"></div><div class="loader-text">Loading transfer data...</div></div>
           <div id="risers-container"></div>
-          <div class="section-title" style="color:var(--danger);margin-top:1.5rem;">Price Fallers</div>
+          <div class="section-title" style="color:var(--danger);margin-top:1.5rem;" data-i18n="prices.fallers">Prisfallere</div>
           <div id="fallers-container"></div>
         </div>
       </div>
@@ -10659,12 +10661,16 @@ async function loadPriceChanges() {
   showModuleLoader('prices-loader', 'table', {rows: 6, cols: 5});
 
   try {
-    const resp = await fetch('/api/price-changes');
-    const data = await resp.json();
+    const [data, fc] = await Promise.all([
+      fetch('/api/price-changes').then(r => r.json()),
+      fetch('/api/price-forecast').then(r => r.json()).catch(() => ({})),
+    ]);
     if (data.error) throw new Error(data.error);
-
-    $('risers-container').innerHTML = data.risers.map(p => priceCard(p, true)).join('');
-    $('fallers-container').innerHTML = data.fallers.map(p => priceCard(p, false)).join('');
+    const fcById = {};
+    (fc.movers || []).forEach(m => { fcById[m.id] = m; });
+    $('risers-container').innerHTML = data.risers.map(p => priceCard(p, true, fcById[p.id])).join('');
+    $('fallers-container').innerHTML = data.fallers.map(p => priceCard(p, false, fcById[p.id])).join('');
+    loadTeamPriceForecast();
     AppState._loaded.prices = true;
   } catch (err) {
     $('risers-container').innerHTML = `<div class="error-msg">${err.message}</div>`;
@@ -10673,13 +10679,40 @@ async function loadPriceChanges() {
   }
 }
 
-function priceCard(p, isRiser) {
+function priceForecastPill(f) {
+  if (!f || f.label === 'unlikely') return '';
+  const isNo = currentLocale === 'no';
+  const up = f.direction === 'rise';
+  const txt = f.label === 'tonight'
+    ? (up ? (isNo ? 'Stiger trolig i natt' : 'Likely rises tonight') : (isNo ? 'Faller trolig i natt' : 'Likely falls tonight'))
+    : (up ? (isNo ? 'Nærmer seg stigning' : 'Close to rising') : (isNo ? 'Nærmer seg fall' : 'Close to falling'));
+  return `<span class="pill ${up ? 'ok' : 'bad'}" title="${isNo ? 'Estimat' : 'Estimate'}: ${Math.round(Math.min(f.progress, 1.5) * 100)}%">${txt}</span>`;
+}
+async function loadTeamPriceForecast() {
+  const el = $('price-forecast-team');
+  if (!el || !AppState.userId) return;
+  const isNo = currentLocale === 'no';
+  try {
+    const d = await fetch(`/api/price-forecast?user_id=${encodeURIComponent(AppState.userId)}`).then(r => r.json());
+    const rows = (d.movers || []).filter(m => m.progress >= 0.4).slice(0, 8);
+    el.hidden = false;
+    el.innerHTML = `<h3 class="section-title">${isNo ? 'Ditt lag og fulgte spillere i natt' : 'Your team and followed players tonight'}</h3>
+      ${rows.length ? `<ul class="pf-list">${rows.map(m => `<li>
+        <span class="pf-name">${playerLink(m)} <span class="muted small">${esc(m.team_name)} · ${m.cost.toFixed(1)}M</span></span>
+        <span class="pf-bar" role="img" aria-label="${Math.round(Math.min(m.progress, 1) * 100)}%"><span class="${m.direction}" style="width:${Math.round(Math.min(m.progress, 1) * 100)}%"></span></span>
+        ${priceForecastPill(m) || `<span class="muted small">${m.direction === 'rise' ? '↑' : '↓'} ${Math.round(m.progress * 100)}%</span>`}
+      </li>`).join('')}</ul>` : `<p class="muted small">${isNo ? 'Ingen prisendringer ventet for laget ditt i natt.' : 'No price changes expected for your team tonight.'}</p>`}
+      <p class="muted small">${isNo ? 'Estimat: nettooverganger mot en terskel som øker med eierskap. FPLs algoritme er hemmelig.' : 'Estimate: net transfers against an ownership-dependent threshold. FPL\'s algorithm is secret.'}</p>`;
+  } catch (e) { el.hidden = true; }
+}
+
+function priceCard(p, isRiser, f) {
   const net = p.net_transfers;
   const cls = net > 0 ? 'net-positive' : (net < 0 ? 'net-negative' : '');
   const changed = p.cost_change_event !== 0;
   return `<div class="price-card">
     <div class="player-info">
-      <div class="player-name">${p.name}${changed ? ` <span style="font-size:0.75rem;color:${p.cost_change_event > 0 ? 'var(--ok)' : 'var(--danger)'}">(${p.cost_change_event > 0 ? '+' : ''}${(p.cost_change_event / 10).toFixed(1)})</span>` : ''}</div>
+      <div class="player-name">${playerLink(p)} ${priceForecastPill(f)}${changed ? ` <span style="font-size:0.75rem;color:${p.cost_change_event > 0 ? 'var(--ok)' : 'var(--danger)'}">(${p.cost_change_event > 0 ? '+' : ''}${(p.cost_change_event / 10).toFixed(1)})</span>` : ''}</div>
       <div class="player-meta">${esc(p.team_name)} &middot; ${p.position_name} &middot; ${p.cost.toFixed(1)}M &middot; ${p.selected_by_percent}%</div>
     </div>
     <div class="transfer-stat">

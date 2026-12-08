@@ -1713,6 +1713,43 @@ def api_price_changes():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/api/price-forecast")
+def api_price_forecast():
+    """Price-change forecast. ``?user_id=`` limits to squad + followed players.
+
+    Response: {movers: [...], tonight_rise, tonight_fall, note}
+    """
+    from . import api as api_mod
+    from . import price_forecast
+
+    try:
+        players, teams, gameweeks, _ = _get_cached_data()
+        uid = request.args.get("user_id", type=int)
+        ids = None
+        if uid:
+            try:
+                squad = _demo_user_team()[0] if uid == DEMO_USER_ID else load_user_team(uid, players, gameweeks)[0]
+                ids = {p.id for p in squad} | set(user_prefs.get_watched(uid))
+            except Exception:
+                ids = None
+        rows = price_forecast.forecast(players, api_mod.LAST_TOTAL_PLAYERS, ids)
+        tshort = {tid: t.short_name for tid, t in teams.items()}
+        for r in rows:
+            r["team_name"] = tshort.get(r["team"], "")
+        if ids is None:
+            rows = [r for r in rows if r["progress"] >= 0.5][:30]
+        return jsonify({
+            "movers": rows,
+            "tonight_rise": [r["id"] for r in rows if r["label"] == "tonight" and r["direction"] == "rise"],
+            "tonight_fall": [r["id"] for r in rows if r["label"] == "tonight" and r["direction"] == "fall"],
+            "scope": "team" if ids is not None else "all",
+            "note": "Estimat fra nettooverganger mot en eierskapsavhengig terskel; FPLs algoritme er hemmelig.",
+        })
+    except Exception:
+        log.exception("price-forecast failed")
+        return jsonify({"error": "Could not build price forecast"}), 500
+
+
 @app.route("/api/differentials")
 def api_differentials():
     """Differential Finder 2.0: low-ownership players with high upside."""
