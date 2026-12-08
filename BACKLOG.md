@@ -31,13 +31,13 @@ Rolle = under-agent i `.claude/agents/`.
 - [ ] Røyktest i prod: `/#/kaptein`, Utforsk-arket, lagre innstillinger (skal gi `X-Owner-Token`), `curl -X POST …/api/cache/invalidate` uten token → 401/503.
 - [ ] Eksisterende brukere: første lagring etter deploy «claimer» lag-ID-et for enheten. Ved behov for reset: slett rad i `team_owners` (eller send `X-Cron-Token`).
 
-### P1 · Neste leveranse (pågår)
+### P1 · Neste leveranse (levert — `fb60ed3`)
 
-- [ ] **Plan-flate: vis bytte-alternativer** fra `/api/optimize` — `free_transfers`, `plans` (0–N bytter med brutto/netto gevinst, hit, rull-verdi) og `best_plan` som «Anbefalt». Kort per alternativ med ut → inn og xPts-gevinst. *(frontend)*
-- [ ] **Multi-GW-tabell: vis alle bytter per GW** (i dag bare `transfer_out/in` = første bytte), kaptein per GW og bank. *(frontend)*
-- [ ] **«Hvorfor»-forklaring av xPts** på spillerkort/-modal: stablet bar fra `xpts_breakdown` (spilletid, mål, assist, CS, DEFCON, bonus, kort) + kampene i `xpts_fixtures`. *(frontend)*
-- [ ] Erstatt «Score/composite»-kolonner i topplister og tabeller med xPts (composite kun i forklaring). *(frontend)*
-- [ ] Playwright-/puppeteer-røyktest i CI for de fem flatene mot mock-data (fanger runtime-JS-feil som `node --check` ikke ser). *(platform)*
+- [x] **Plan-flate: vis bytte-alternativer** fra `/api/optimize` — `free_transfers`, `plans` (0–N bytter med brutto/netto gevinst, hit, rull-verdi) og `best_plan` som «Anbefalt». Kort per alternativ med ut → inn og xPts-gevinst. *(frontend)*
+- [x] **Multi-GW-tabell: vis alle bytter per GW** (i dag bare `transfer_out/in` = første bytte), kaptein per GW og bank. *(frontend)*
+- [x] **«Hvorfor»-forklaring av xPts** på spillerkort/-modal: stablet bar fra `xpts_breakdown` (spilletid, mål, assist, CS, DEFCON, bonus, kort) + kampene i `xpts_fixtures`. *(frontend)*
+- [x] Erstatt «Score/composite»-kolonner i topplister og tabeller med xPts (composite kun i forklaring). *(frontend)*
+- [x] Playwright-/puppeteer-røyktest i CI for de fem flatene mot mock-data (fanger runtime-JS-feil som `node --check` ikke ser). *(platform)*
 
 ### P2 · Visuelt løft og IA (Fase 2)
 
