@@ -2934,6 +2934,64 @@ def api_multi_gw(user_id):
         return jsonify({"error": "Could not build plan"}), 500
 
 
+def _live_points(gw: int) -> dict[int, int]:
+    """{element: total_points} for a GW; finished GWs are cached for a week."""
+    key = f"live_pts:{gw}"
+    hit = sqlite_cache_get(key, ttl_seconds=7 * 24 * 3600)
+    if hit is not None:
+        return {int(k): v for k, v in hit.items()}
+    with make_client(15) as client:
+        data = fetch_live_gameweek(client, gw)
+    pts = {int(e["id"]): int((e.get("stats") or {}).get("total_points", 0)) for e in data.get("elements", [])}
+    _, _, gameweeks, _ = _get_cached_data()
+    if any(g.id == gw and g.finished for g in gameweeks):
+        sqlite_cache_set(key, pts)
+    return pts
+
+
+@app.route("/api/plan/accept", methods=["POST"])
+@require_team_owner("team_id")
+def api_plan_accept():
+    """«Godta plan»: body {team_id, gw?, plan:{moves:[{out,in,out_name,in_name}], captain_id, hit_cost, ...}}."""
+    from . import plan_log
+
+    data = request.get_json(silent=True) or {}
+    team_id = int(data["team_id"])
+    _, _, gameweeks, _ = _get_cached_data()
+    nxt = next((g for g in gameweeks if g.is_next), None)
+    gw = int(data.get("gw") or (nxt.id if nxt else 0))
+    if not nxt or gw != nxt.id:
+        return jsonify({"error": "Kan bare godta plan for neste runde"}), 400
+    plan = plan_log.accept(team_id, gw, data.get("plan") or {})
+    return jsonify({"ok": True, "gw": gw, "plan": plan})
+
+
+@app.route("/api/plan/history/<int:team_id>")
+def api_plan_history(team_id):
+    """Accepted plans with outcome for finished GWs + season summary («fulgte rådet: +6»)."""
+    from . import plan_log
+
+    try:
+        _, _, gameweeks, _ = _get_cached_data()
+        finished = {g.id for g in gameweeks if g.finished}
+        rows = plan_log.history(team_id)
+        out = []
+        with make_client(15) as client:
+            for r in rows:
+                ev = None
+                if r["gw"] in finished:
+                    try:
+                        picks = fetch_user_picks_full(client, team_id, r["gw"])
+                    except httpx.HTTPError:
+                        picks = None
+                    ev = plan_log.evaluate(r, picks, _live_points(r["gw"]))
+                out.append({**r, "evaluation": ev})
+        return jsonify({"plans": out, "summary": plan_log.season_summary(out)})
+    except Exception:
+        log.exception("plan history failed for %s", team_id)
+        return jsonify({"error": "Could not load plan history"}), 500
+
+
 @app.route("/api/cron/push/<kind>", methods=["POST"])
 @require_admin
 def api_cron_push(kind):

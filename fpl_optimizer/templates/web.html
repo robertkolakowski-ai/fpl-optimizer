@@ -2894,6 +2894,7 @@
 .captain-eo .eo-table{width:100%;border-collapse:collapse;font-size:var(--fs-small,.85rem)}.captain-eo .eo-table th,.captain-eo .eo-table td{padding:.45rem .5rem;border-bottom:1px solid var(--border-subtle);text-align:left}.captain-eo .num{text-align:right;font-family:var(--font-mono);white-space:nowrap}.captain-eo tr.eo-rec{background:var(--accent-subtle,rgba(197,139,42,.08))}.captain-eo .pill{margin-left:.25rem}
 .plink{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;color:inherit;font:inherit}.plink:focus-visible{outline:2px solid var(--accent,#c58b2a);outline-offset:2px;border-radius:2px}
 .price-forecast{margin-bottom:1.25rem}.pf-list{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}.pf-list li{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:.6rem;align-items:center;min-height:40px}.pf-bar{height:6px;background:var(--border-subtle);border-radius:3px;overflow:hidden}.pf-bar span{display:block;height:100%}.pf-bar .rise{background:var(--ok)}.pf-bar .fall{background:var(--danger)}.pill.bad{background:var(--danger-subtle,rgba(200,60,60,.12));color:var(--danger)}
+.po-accept{margin-top:.6rem;width:100%;min-height:44px}.po-accept.accepted{background:var(--ok);border-color:var(--ok);color:#fff}.ph-table{width:100%;border-collapse:collapse;font-size:var(--fs-small,.85rem)}.ph-table th,.ph-table td{padding:.45rem .5rem;border-bottom:1px solid var(--border-subtle);text-align:left;vertical-align:top}.ph-table .num{text-align:right;font-family:var(--font-mono)}.ph-table .pos{color:var(--ok)}.ph-table .neg{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -4883,6 +4884,8 @@
               <div class="sh-chart-wrap"><h4 data-i18n="arkiv.chart.rank">Total rang</h4><canvas id="sh-rank-canvas" width="700" height="220"></canvas></div>
             </div>
           </article>
+
+          <article class="plan-history" id="plan-history" aria-live="polite"></article>
 
           <!-- Recommendation log -->
           <article class="reco-log">
@@ -7442,6 +7445,7 @@ async function loadArkivView() {
     renderMandagsrapport(hist, ud);
     renderModelAccuracy(hist);
     renderRecommendationLog(hist);
+    loadPlanHistory();
   } catch (e) { console.warn('loadArkivView failed', e); }
   updateMondayPushState();
 }
@@ -11494,6 +11498,67 @@ function xptsWhy(p, opts = {}) {
 // ---------------------------------------------------------------------------
 // Bytte-alternativer fra /api/optimize (user_team.plans / best_plan).
 // ---------------------------------------------------------------------------
+// «Godta plan» → /api/plan/accept (eier-token via fetch-wrapper). Vurderes i Arkiv etter runden.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('.po-accept[data-plan-idx]');
+  if (!b) return;
+  const isNo = currentLocale === 'no';
+  const pl = (window._planOptions || [])[Number(b.dataset.planIdx)];
+  if (!pl) return;
+  if (!AppState.userId) { showToast(isNo ? 'Koble til laget ditt først.' : 'Connect your team first.'); return; }
+  const capName = (() => { for (const m of pl.moves || []) if (m.in.id === pl.captain_id) return m.in.name;
+    const sq = (window._lastUserSquad || []).find(p => p.id === pl.captain_id); return sq ? sq.name : ''; })();
+  b.disabled = true;
+  try {
+    const r = await fetch('/api/plan/accept', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ team_id: Number(AppState.userId), plan: {
+        moves: (pl.moves || []).map(m => ({ out: m.out.id, in: m.in.id, out_name: m.out.name, in_name: m.in.name })),
+        captain_id: pl.captain_id, captain_name: capName, hit_cost: pl.hit_cost, expected_gain: pl.net_gain, source: 'plan' } }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || d.message || r.status);
+    document.querySelectorAll('.po-accept').forEach(x => { x.classList.remove('accepted'); x.textContent = isNo ? 'Godta plan' : 'Accept plan'; x.disabled = false; });
+    b.classList.add('accepted');
+    b.textContent = isNo ? `Lagret for GW ${d.gw} ✓` : `Saved for GW ${d.gw} ✓`;
+    showToast(isNo ? `Plan lagret. Vi viser i Arkiv hvordan den slo ut etter GW ${d.gw}.` : `Plan saved. Arkiv will show how it did after GW ${d.gw}.`, 3500);
+  } catch (err) {
+    b.disabled = false;
+    showToast((isNo ? 'Kunne ikke lagre planen: ' : 'Could not save plan: ') + err.message);
+  }
+});
+
+async function loadPlanHistory() {
+  const el = $('plan-history');
+  if (!el || !AppState.userId) return;
+  const isNo = currentLocale === 'no';
+  try {
+    const d = await fetch(`/api/plan/history/${encodeURIComponent(AppState.userId)}`).then(r => r.json());
+    const plans = d.plans || [];
+    if (!plans.length) {
+      el.innerHTML = `<h3 class="plan-section-title plan-section-title--sub">${isNo ? 'Fulgte du planen?' : 'Did you follow the plan?'}</h3>
+        <p class="muted small">${isNo ? 'Trykk «Godta plan» på Plan-siden før deadline, så viser vi her hva rådet var verdt etter runden.' : 'Tap “Accept plan” on the Plan page before the deadline and we will show what the advice was worth after the GW.'}</p>`;
+      return;
+    }
+    const sm = d.summary || {};
+    const sign = (v) => (v > 0 ? '+' : '') + v;
+    const followTxt = { full: isNo ? 'Fulgt' : 'Followed', partial: isNo ? 'Delvis' : 'Partly', none: isNo ? 'Ikke fulgt' : 'Not followed', unknown: '—' };
+    const rows = plans.map(p => {
+      const ev = p.evaluation;
+      const moves = (p.moves || []).map(m => `${esc(m.out_name || String(m.out))} → ${esc(m.in_name || String(m.in))}`).join(', ') || (isNo ? 'Rull bytte' : 'Roll');
+      return `<tr>
+        <th scope="row">GW ${p.gw}</th>
+        <td>${moves}${p.captain_name ? ` · C ${esc(p.captain_name)}` : ''}</td>
+        <td class="num">${ev ? `<span class="${ev.transfer_delta >= 0 ? 'pos' : 'neg'}">${sign(ev.transfer_delta)}</span>` : `<span class="muted">${isNo ? 'venter' : 'pending'}</span>`}</td>
+        <td>${ev ? `<span class="pill ${ev.followed === 'full' ? 'ok' : ''}">${followTxt[ev.followed]}</span>` : ''}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<h3 class="plan-section-title plan-section-title--sub">${isNo ? 'Fulgte du planen?' : 'Did you follow the plan?'}</h3>
+      ${sm.gws ? `<p class="small">${isNo
+        ? `Rådet ga <b>${sign(sm.advice_transfer_points)}</b> poeng på bytter over ${sm.gws} runder. Du fulgte det i ${sm.followed_gws} av dem (<b>${sign(sm.points_from_followed_advice)}</b>).`
+        : `The advice was worth <b>${sign(sm.advice_transfer_points)}</b> transfer points over ${sm.gws} GWs. You followed it in ${sm.followed_gws} (<b>${sign(sm.points_from_followed_advice)}</b>).`}</p>` : ''}
+      <div class="table-wrap"><table class="ph-table"><thead><tr><th scope="col">GW</th><th scope="col">${isNo ? 'Plan' : 'Plan'}</th><th scope="col" class="num">${isNo ? 'Bytter, poeng' : 'Transfers, pts'}</th><th scope="col">${isNo ? 'Status' : 'Status'}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  } catch (e) { el.innerHTML = ''; }
+}
+
 function renderPlanOptions(el, ut) {
   if (!el) return;
   if (!ut || !Array.isArray(ut.plans) || !ut.plans.length) { el.innerHTML = ''; el.classList.add('hidden'); return; }
@@ -11501,7 +11566,7 @@ function renderPlanOptions(el, ut) {
   const best = ut.best_plan || ut.plans[0];
   const sameAsBest = (pl) => best && pl.n_transfers === best.n_transfers && pl.net_gain === best.net_gain;
   const ft = ut.free_transfers != null ? ut.free_transfers : '?';
-  const cards = ut.plans.map(pl => {
+  const cards = ut.plans.map((pl, idx) => {
     const rec = sameAsBest(pl);
     const moves = (pl.moves || []).map(m => `<li><span class="out">${esc(m.out.name)}</span> <span aria-hidden="true">→</span><span class="sr-only">${isNo ? 'til' : 'to'}</span> <span class="in">${esc(m.in.name)}</span> <span class="po-gain">+${fmtX(m.xpts_gain_horizon)}</span></li>`).join('');
     const title = pl.n_transfers === 0 ? (isNo ? 'Rull bytte' : 'Roll transfer') : `${pl.n_transfers} ${isNo ? (pl.n_transfers === 1 ? 'bytte' : 'bytter') : (pl.n_transfers === 1 ? 'transfer' : 'transfers')}`;
@@ -11515,8 +11580,10 @@ function renderPlanOptions(el, ut) {
         <div><dt>Bank</dt><dd>${fmtX(pl.bank_after)}M</dd></div>
       </dl>
       ${moves ? `<ul class="po-moves">${moves}</ul>` : `<p class="po-hold">${isNo ? 'Behold laget og spar byttet til neste runde.' : 'Keep the team and bank the transfer.'}</p>`}
+      <button type="button" class="btn ${rec ? '' : 'btn-secondary'} po-accept" data-plan-idx="${idx}">${isNo ? 'Godta plan' : 'Accept plan'}</button>
     </article>`;
   }).join('');
+  window._planOptions = ut.plans;
   el.classList.remove('hidden');
   el.innerHTML = `<div class="section-title">${isNo ? 'Bytte-alternativer' : 'Transfer options'} <span class="muted">· ${ft} ${isNo ? 'frie bytter' : 'free transfers'} · ${isNo ? 'bank' : 'bank'} ${fmtX(ut.bank)}M</span></div>
     <p class="muted small">${isNo
@@ -11723,6 +11790,7 @@ async function runOptimizer() {
       renderSummary($('opt-user-summary'), data.user_team.squad);
       renderSquad($('opt-user-starting-body'), $('opt-user-bench-body'), data.user_team.squad);
       renderTransfers($('opt-user-transfers-section'), $('opt-user-transfers-body'), data.user_team.transfers);
+      window._lastUserSquad = (data.user_team.squad && data.user_team.squad.players) || [];
       renderPlanOptions($('opt-user-plan-options'), data.user_team);
       renderPlanOptions($('user-plan-options'), data.user_team);
       // Also populate the dedicated My Team nav panel

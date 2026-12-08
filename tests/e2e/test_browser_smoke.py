@@ -111,6 +111,14 @@ def test_optimizer_and_player_modal(server, browser):
     assert "hidden" not in (page.get_attribute("#results", "class") or "")
     assert page.locator("#opt-user-plan-options .plan-option").count() >= 2
     assert page.locator("#opt-user-plan-options .plan-option.recommended").count() == 1
+    # «Godta plan» on the recommended card → saved for next GW, then visible in Arkiv
+    btn = page.locator(".plan-option.recommended .po-accept:visible").first
+    if btn.count() == 0:  # desktop layout may show the plan in the hidden twin container
+        btn = page.locator(".plan-option.recommended .po-accept").first
+        btn.evaluate("b => b.click()")
+    else:
+        btn.click()
+    page.wait_for_selector(".po-accept.accepted", state="attached", timeout=10000)
     page.evaluate("openPlayerModal(4)")
     page.wait_for_selector("#player-modal-content .xpts-why", timeout=15000)
     assert page.locator("#player-modal-content .xpts-why .xw-bar span").count() >= 3

@@ -36,6 +36,14 @@
     {
       "date": "2026-12-08",
       "category": "feature",
+      "title_no": "Godta plan – og se hva den var verdt",
+      "title_en": "Accept a plan – and see what it was worth",
+      "body_no": "Trykk «Godta plan» på et bytte-alternativ før deadline. Etter runden viser Arkiv om du fulgte planen og hvor mange poeng rådet ga, runde for runde og samlet for sesongen.",
+      "body_en": "Tap “Accept plan” on a transfer option before the deadline. After the GW, Arkiv shows whether you followed it and how many points the advice was worth, per GW and for the season."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "feature",
       "title_no": "Prisprognose for i natt",
       "title_en": "Tonight's price forecast",
       "body_no": "Pris-siden viser hvilke spillere som trolig stiger eller faller i natt, og et eget kort for laget ditt og spillerne du følger. Det er et estimat, fordi FPL holder algoritmen hemmelig.",
