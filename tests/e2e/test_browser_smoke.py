@@ -160,3 +160,15 @@ def test_home_live_gameweek_mode(server, browser, monkeypatch):
     finally:
         mock_fpl._world.cache_clear()
         web._cache.clear()
+
+
+def test_arkiv_honesty_and_plan_history(server, browser):
+    """Arkiv renders the honesty section (backtests even with an empty log) and the accept-plan history."""
+    errors: list[str] = []
+    page = _page(browser, errors)
+    page.add_init_script("localStorage.setItem('fpl_user_id','100001');localStorage.setItem('fpl_tour_seen','1')")
+    page.goto(server + "#/arkiv", wait_until="domcontentloaded")
+    page.wait_for_selector("#honesty .hon-bt", state="attached", timeout=30000)
+    page.wait_for_selector("#plan-history h3", state="attached", timeout=30000)
+    assert page.locator("#honesty .hon-bt tbody tr").count() >= 2
+    assert not errors, "\n".join(errors[:10])

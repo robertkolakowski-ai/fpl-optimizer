@@ -3861,6 +3861,16 @@ def api_predictions_hit_rate():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/api/predictions/honesty")
+def api_predictions_honesty():
+    """Ærlighet: model vs ep_next vs actual per GW, captain catch, transfer ROI (3 GW), backtests."""
+    try:
+        return jsonify(predictions_log.honesty_report())
+    except Exception:
+        log.exception("honesty report failed")
+        return jsonify({"error": "Could not build report"}), 500
+
+
 @app.route("/api/predictions/log")
 def api_predictions_log():
     """Full persisted log — fixtures + FPL recommendations.
@@ -3906,6 +3916,9 @@ def api_predictions_snapshot():
         starting = sorted(squad.starting, key=lambda p: -p.xpts)
         captain = next((p for p in starting if p.id == squad.captain_id), starting[0] if starting else None)
 
+        # FPL's own forecast as captain benchmark: highest ep_next among the same XI
+        ep_cap = max(starting, key=lambda p: float(p.ep_next or 0)) if starting else None
+
         # Differential pick: highest scoring player with <10% ownership in optimal squad
         diff = next((p for p in starting if (p.selected_by_percent or 0) < 10), None)
 
@@ -3941,6 +3954,14 @@ def api_predictions_snapshot():
             differential_pick_id=diff.id if diff else None,
             differential_pick_name=diff.name if diff else None,
             snapshot_at=datetime.now(timezone.utc).isoformat(),
+            # Ærlighet: every relevant player's model forecast vs FPL's ep_next at the deadline
+            player_predictions={
+                p.id: [round(p.xpts, 2), round(float(p.ep_next or 0), 2)]
+                for p in sorted(players, key=lambda p: -(p.selected_by_percent or 0))[:450]
+                if p.chance_of_playing is None or p.chance_of_playing > 0
+            },
+            ep_captain_id=ep_cap.id if ep_cap else None,
+            ep_captain_name=ep_cap.name if ep_cap else None,
         )
         return jsonify({"ok": True, "gw": gw, "captain": captain.name if captain else None})
     except Exception as e:

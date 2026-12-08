@@ -2917,6 +2917,7 @@
 .ph-table tr.me td{font-weight:700;background:color-mix(in srgb,var(--brand-primary) 8%,transparent)}
 .hl-more{display:inline-flex;min-height:44px;align-items:center;font-weight:600}
 .hl-note{margin:.2rem 0 0}
+.hon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--sp-3,12px);margin:var(--sp-3,12px) 0}.hon-stat{border:1px solid var(--border-subtle);border-radius:var(--radius-md,10px);padding:var(--sp-3,12px)}.hon-stat .v{font-family:var(--font-mono);font-size:1.4rem;font-weight:700}.hon-stat .v small{font-size:.8rem;color:var(--text-muted);font-weight:500}.hon-stat .l{font-size:var(--fs-small,.85rem);color:var(--text-muted);margin-top:.2rem}.hon-verdict{font-size:.78rem;margin-top:.35rem}.hon-bt summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:var(--fs-small,.85rem)}
 </style>
 </head>
 <body>
@@ -4907,6 +4908,8 @@
               <div class="sh-chart-wrap"><h4 data-i18n="arkiv.chart.rank">Total rang</h4><canvas id="sh-rank-canvas" width="700" height="220"></canvas></div>
             </div>
           </article>
+
+          <article class="honesty" id="honesty" aria-live="polite"></article>
 
           <article class="plan-history" id="plan-history" aria-live="polite"></article>
 
@@ -7544,7 +7547,6 @@ async function loadArkivView() {
     renderMandagsrapport(hist, ud);
     renderModelAccuracy(hist);
     renderRecommendationLog(hist);
-    loadPlanHistory();
   } catch (e) { console.warn('loadArkivView failed', e); }
   updateMondayPushState();
 }
@@ -8079,6 +8081,10 @@ switchNav = function(panelId) {
   }
   if (panelId === 'nav-playerstats-table') {
     setTimeout(() => renderDiffLeaderboard(), 50);
+  }
+  if (panelId === 'nav-season-history') {
+    setTimeout(loadHonesty, 50);
+    setTimeout(loadPlanHistory, 60);
   }
   if (panelId === 'nav-season-history' && AppState.userId && !ArkivState.history) {
     setTimeout(loadArkivView, 100);
@@ -11625,12 +11631,63 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// Ærlighet: modell vs FPLs ep_next vs fasit, per GW — også når vi taper.
+async function loadHonesty() {
+  const el = $('honesty');
+  if (!el) return;
+  const isNo = currentLocale === 'no';
+  let d = null;
+  try { d = await fetch('/api/predictions/honesty').then(r => r.ok ? r.json() : null); } catch (e) { d = null; }
+  if (!d) { el.innerHTML = ''; return; }
+  const s = d.summary || {};
+  const f1 = (v) => v == null ? '—' : Number(v).toFixed(2);
+  const sign = (v) => v == null ? '—' : (v > 0 ? '+' : '') + v;
+  const verdict = (a, b, lowerBetter) => (a == null || b == null) ? '' :
+    ((lowerBetter ? a < b : a > b) ? `<span class="pos">${isNo ? 'modellen bedre' : 'model better'}</span>` : `<span class="neg">${isNo ? 'FPL bedre' : 'FPL better'}</span>`);
+  let live = '';
+  if (s.gws) {
+    const rows = (d.rows || []).filter(r => r.settled).slice(0, 12).map(r => `<tr>
+      <th scope="row">${r.gw}</th>
+      <td class="num">${f1(r.model_mae)}</td><td class="num">${f1(r.ep_mae)}</td>
+      <td>${esc(r.captain_name || '—')} <b class="num">${r.captain_actual ?? '—'}</b></td>
+      <td>${esc(r.ep_captain_name || '—')} <span class="num">${r.ep_captain_actual ?? '—'}</span></td>
+      <td class="num">${r.transfer_roi_3gw == null ? `<span class="muted">${r.transfer ? `${r.transfer_gws_scored}/3` : '—'}</span>` : `<span class="${r.transfer_roi_3gw >= 0 ? 'pos' : 'neg'}">${sign(r.transfer_roi_3gw)}</span>`}</td></tr>`).join('');
+    live = `
+      <div class="hon-grid">
+        <div class="hon-stat"><div class="v">${f1(s.model_mae)} <small>vs ${f1(s.ep_mae)}</small></div><div class="l">${isNo ? 'Snittfeil per spiller (MAE), modell vs FPL' : 'Mean abs. error per player, model vs FPL'}</div><div class="hon-verdict">${verdict(s.model_mae, s.ep_mae, true)} · ${s.model_better_gws}/${s.gws} GW</div></div>
+        <div class="hon-stat"><div class="v">${f1(s.captain_avg)} <small>vs ${f1(s.ep_captain_avg)}</small></div><div class="l">${isNo ? 'Kapteinspoeng: vårt valg vs FPLs ep_next-valg' : 'Captain points: our pick vs FPL ep_next pick'}</div><div class="hon-verdict">${verdict(s.captain_avg, s.ep_captain_avg, false)} · ${isNo ? 'topp 3 i laget' : 'top 3 in squad'} ${s.captain_top3_rate ?? '—'}%</div></div>
+        <div class="hon-stat"><div class="v">${sign(s.transfer_roi_total)}</div><div class="l">${isNo ? 'Bytte-ROI over 3 GW (sum)' : 'Transfer ROI over 3 GWs (sum)'}</div><div class="hon-verdict">${s.transfer_win_rate == null ? (isNo ? 'trenger 3 ferdige GW' : 'needs 3 finished GWs') : `${s.transfer_win_rate}% ${isNo ? 'lønnsomme' : 'profitable'}`}</div></div>
+      </div>
+      <div class="table-wrap"><table class="ph-table"><caption class="sr-only">${isNo ? 'Per runde' : 'Per gameweek'}</caption><thead><tr>
+        <th scope="col">GW</th><th scope="col" class="num">${isNo ? 'Feil modell' : 'Err. model'}</th><th scope="col" class="num">${isNo ? 'Feil FPL' : 'Err. FPL'}</th>
+        <th scope="col">${isNo ? 'Vår kaptein' : 'Our captain'}</th><th scope="col">${isNo ? 'FPL-kaptein' : 'FPL captain'}</th><th scope="col" class="num">${isNo ? 'Bytte 3 GW' : 'Transfer 3 GW'}</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>`;
+  } else {
+    live = `<p class="muted small">${isNo
+      ? 'Live-loggen fylles når første runde etter at vi begynte å lagre prognoser er ferdig: hver spillers xPts og FPLs ep_next lagres ved deadline og sammenlignes med fasit.'
+      : 'The live log fills once the first GW after we started storing forecasts finishes: every player\'s xPts and FPL\'s ep_next are saved at the deadline and compared with the outcome.'}</p>`;
+  }
+  const bt = (d.backtest || []).map(b => `<tr><th scope="row">${esc(b.season)}</th>
+      <td class="num">${f1(b.mae)}</td><td class="num">${f1(b.pearson)}</td>
+      <td class="num">${f1(b.captain.model)}</td><td class="num">${f1(b.captain.points_per_game)}</td><td class="num">${f1(b.captain.most_selected)}</td><td class="num muted">${f1(b.captain.best_possible)}</td></tr>`).join('');
+  el.innerHTML = `
+    <h3 class="plan-section-title plan-section-title--sub">${isNo ? 'Ærlighet: modell mot FPL og fasit' : 'Honesty: model vs FPL and reality'}</h3>
+    ${live}
+    ${bt ? `<details class="hon-bt"><summary>${isNo ? 'Historisk test (utenfor utvalget) — også der vi taper' : 'Historical out-of-sample test — including where we lose'}</summary>
+      <div class="table-wrap"><table class="ph-table"><thead><tr><th scope="col">${isNo ? 'Sesong' : 'Season'}</th><th scope="col" class="num">MAE</th><th scope="col" class="num">r</th>
+      <th scope="col" class="num">${isNo ? 'Kaptein modell' : 'Captain model'}</th><th scope="col" class="num">${isNo ? 'Kaptein PPG' : 'Captain PPG'}</th><th scope="col" class="num">${isNo ? 'Mest valgt' : 'Most picked'}</th><th scope="col" class="num">${isNo ? 'Fasit-maks' : 'Best possible'}</th></tr></thead>
+      <tbody>${bt}</tbody></table></div>
+      <p class="muted small">${isNo ? 'Snitt kapteinspoeng per runde. I 2024-25 slo «høyest poeng per kamp» modellen på kaptein — vi viser det i stedet for å gjemme det. Metode: docs/model.md.' : 'Average captain points per GW. In 2024-25 “highest points per game” beat the model on captaincy — we show it rather than hide it. Method: docs/model.md.'}</p>
+    </details>` : ''}`;
+}
+
 async function loadPlanHistory() {
   const el = $('plan-history');
-  if (!el || !AppState.userId) return;
+  const uid = AppState.userId || localStorage.getItem('fpl_user_id');
+  if (!el || !uid || uid === 'demo') return;
   const isNo = currentLocale === 'no';
   try {
-    const d = await fetch(`/api/plan/history/${encodeURIComponent(AppState.userId)}`).then(r => r.json());
+    const d = await fetch(`/api/plan/history/${encodeURIComponent(uid)}`).then(r => r.json());
     const plans = d.plans || [];
     if (!plans.length) {
       el.innerHTML = `<h3 class="plan-section-title plan-section-title--sub">${isNo ? 'Fulgte du planen?' : 'Did you follow the plan?'}</h3>

@@ -36,6 +36,14 @@
     {
       "date": "2026-12-08",
       "category": "feature",
+      "title_no": "Ærlighet: modellen mot FPL og fasit",
+      "title_en": "Honesty: the model vs FPL and reality",
+      "body_no": "Arkiv viser per runde snittfeilen til modellen mot FPLs egen ep_next, vår kaptein mot FPLs kaptein, og bytte-ROI over tre runder. Historiske tester vises også der modellen taper.",
+      "body_en": "Arkiv shows, per GW, the model's mean error vs FPL's own ep_next, our captain vs FPL's captain, and transfer ROI over three GWs. Historical tests are shown too, including where the model loses."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "feature",
       "title_no": "Live-modus på Hjem",
       "title_en": "Live mode on Home",
       "body_no": "Under runden viser Hjem projisert poengsum (live-poeng, bonus etter BPS, autobytter og visekaptein etter FPL-reglene), hvem som har igjen å spille og live-tabell i minligaen. Oppdateres hvert minutt. Rettet også bonusfordeling ved likt BPS.",
