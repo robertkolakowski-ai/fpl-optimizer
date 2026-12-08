@@ -138,3 +138,25 @@ def test_captain_league_eo_and_player_link(server, browser):
     page.keyboard.press("Enter")
     page.wait_for_selector("#player-modal-content .xpts-why", timeout=15000)
     assert not errors, "\n".join(errors[:10])
+
+
+def test_home_live_gameweek_mode(server, browser, monkeypatch):
+    """During a live GW Hjem shows the live card: projected score + live mini-league table."""
+    from fpl_optimizer import mock_fpl, web
+
+    monkeypatch.setenv("FPL_MOCK_LIVE", "1")
+    mock_fpl._world.cache_clear()
+    web._cache.clear()
+    try:
+        errors: list[str] = []
+        page = _page(browser, errors)
+        page.add_init_script("localStorage.setItem('fpl_user_id','100001');localStorage.setItem('fpl_liga_active','9001');"
+                             "localStorage.setItem('fpl_tour_seen','1')")
+        page.goto(server + "#/hjem", wait_until="domcontentloaded")
+        page.wait_for_selector("#home-live:not([hidden]) .hl-big", timeout=30000)
+        assert page.locator("#home-live .hl-league tbody tr").count() >= 3
+        assert int(page.locator("#home-live .hl-big").inner_text()) > 0
+        assert not errors, "\n".join(errors[:10])
+    finally:
+        mock_fpl._world.cache_clear()
+        web._cache.clear()

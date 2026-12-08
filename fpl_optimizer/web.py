@@ -1536,6 +1536,88 @@ def api_live(user_id):
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/api/live/<int:user_id>/summary")
+@rate_limit(per_minute=30)
+def api_live_summary(user_id):
+    """Live-GW cockpit: projected score (bonus + autosubs + captain→vice) and live mini-league rank.
+
+    ?league_id= adds the live table (top 50 members, cached 60 s). Poll every 60 s while ``is_live``.
+    """
+    from . import live_gw
+    from .league_intel import fetch_league_picks
+
+    try:
+        players, teams, gameweeks, fixtures = _get_cached_data()
+        cur = next((g for g in gameweeks if g.is_current), None)
+        if cur is None:
+            return jsonify({"is_live": False, "reason": "no_current_gw"})
+        gw_fx = [f for f in fixtures if f.gameweek == cur.id]
+        started = sum(1 for f in gw_fx if f.started)
+        finished = sum(1 for f in gw_fx if f.finished)
+        is_live = started > 0 and not (cur.finished and finished == len(gw_fx))
+        team_of = {p.id: p.team for p in players}
+        pos_of = {p.id: p.position for p in players}
+        by_id = {p.id: p for p in players}
+        states = live_gw.team_states(fixtures, cur.id)
+
+        key = f"livegw:{cur.id}"
+        live = sqlite_cache_get(key, ttl_seconds=55)
+        if live is None:
+            with make_client(20) as client:
+                live = fetch_live_gameweek(client, cur.id)
+            sqlite_cache_set(key, live)
+        live_map = {e["id"]: e.get("stats") or {} for e in live.get("elements", [])}
+        bonus = live_gw.projected_bonus(live)
+
+        def project(pk):
+            return live_gw.project_team(pk, live_map, bonus, team_of, pos_of, states)
+
+        with make_client(20) as client:
+            picks = fetch_user_picks_full(client, user_id, cur.id)
+        me = project(picks)
+        for r in me["picks"]:
+            p = by_id.get(r["id"])
+            r.update({"name": p.name if p else f"ID {r['id']}", "position_name": p.position_name if p else "",
+                      "team_name": teams[p.team].short_name if p and p.team in teams else ""})
+        for s_ in me["autosubs"]:
+            s_["out_name"] = by_id[s_["out"]].name if s_["out"] in by_id else str(s_["out"])
+            s_["in_name"] = by_id[s_["in"]].name if s_["in"] in by_id else str(s_["in"])
+        eh = picks.get("entry_history") or {}
+        out = {
+            "gameweek": cur.id, "is_live": is_live, "gw_finished": bool(cur.finished),
+            "fixtures": {"total": len(gw_fx), "started": started, "finished": finished},
+            "overall_rank": eh.get("overall_rank"), **me,
+            "captain_name": by_id[me["effective_captain_id"]].name if me["effective_captain_id"] in by_id else None,
+            "league": None, "poll_seconds": 60 if is_live else 0,
+        }
+        league_id = request.args.get("league_id", type=int)
+        if league_id:
+            lkey = f"livegw-league:{league_id}:{cur.id}"
+            table = sqlite_cache_get(lkey, ttl_seconds=60)
+            if table is None:
+                try:
+                    member_picks, rows = fetch_league_picks(league_id, cur.id, max_members=50)
+                    # finished GW → FPL's own numbers are final; only project while live
+                    table = live_gw.league_live(rows, member_picks if is_live else {}, project)
+                    sqlite_cache_set(lkey, table)
+                except httpx.HTTPError:
+                    table = None
+            if table:
+                me_row = next((r for r in table["rows"] if r["entry"] == user_id), None)
+                out["league"] = {**table, "league_id": league_id,
+                                 "your_live_rank": me_row["live_rank"] if me_row else None,
+                                 "your_movement": me_row["movement"] if me_row else None}
+        return jsonify(out)
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            return jsonify({"is_live": False, "reason": "not_available"}), 404
+        log.warning("live summary failed: %s", e)
+        return jsonify({"error": "FPL unavailable"}), 502
+    except Exception:
+        log.exception("live summary failed for %s", user_id)
+        return jsonify({"error": "Could not build live summary"}), 500
+
+
 @app.route("/api/fdr")
 def api_fdr():
     """Fixture difficulty rating heatmap data."""

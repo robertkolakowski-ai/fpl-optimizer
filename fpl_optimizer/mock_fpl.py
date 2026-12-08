@@ -334,9 +334,14 @@ def _live(gw: int) -> dict[str, Any]:
                 continue
             if isinstance(v, (int, float)):
                 a["stats"][k] = round(a["stats"].get(k, 0) + v, 2)
-        a["explain"].append({"fixture": r["fixture"], "stats": [
+        ex_stats = [
             {"identifier": "minutes", "points": 2 if r["minutes"] >= 60 else (1 if r["minutes"] else 0),
-             "value": r["minutes"]}]})
+             "value": r["minutes"]},
+            {"identifier": "bps", "points": 0, "value": int(r.get("bps") or 0)},
+        ]
+        if r.get("bonus") and not live_cut:
+            ex_stats.append({"identifier": "bonus", "points": int(r["bonus"]), "value": int(r["bonus"])})
+        a["explain"].append({"fixture": r["fixture"], "stats": ex_stats})
     elements = []
     for eid, a in agg.items():
         st = a["stats"]
@@ -344,8 +349,9 @@ def _live(gw: int) -> dict[str, Any]:
                   "expected_assists", "expected_goal_involvements", "expected_goals_conceded"):
             st[k] = str(st.get(k, 0))
         st["in_dreamteam"] = False
-        if live_cut:
-            st["bonus"] = 0  # bonus not confirmed while live
+        if live_cut:  # bonus not confirmed while live
+            st["total_points"] = st.get("total_points", 0) - st.get("bonus", 0)
+            st["bonus"] = 0
         elements.append({"id": eid, "stats": st, "explain": a["explain"], "modified": False})
     return {"elements": elements}
 

@@ -36,6 +36,14 @@
     {
       "date": "2026-12-08",
       "category": "feature",
+      "title_no": "Live-modus på Hjem",
+      "title_en": "Live mode on Home",
+      "body_no": "Under runden viser Hjem projisert poengsum (live-poeng, bonus etter BPS, autobytter og visekaptein etter FPL-reglene), hvem som har igjen å spille og live-tabell i minligaen. Oppdateres hvert minutt. Rettet også bonusfordeling ved likt BPS.",
+      "body_en": "During the GW, Home shows your projected score (live points, BPS bonus, autosubs and vice-captain per FPL rules), who is yet to play and a live mini-league table. Updates every minute. Also fixed bonus allocation on tied BPS."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "feature",
       "title_no": "Godta plan – og se hva den var verdt",
       "title_en": "Accept a plan – and see what it was worth",
       "body_no": "Trykk «Godta plan» på et bytte-alternativ før deadline. Etter runden viser Arkiv om du fulgte planen og hvor mange poeng rådet ga, runde for runde og samlet for sesongen.",

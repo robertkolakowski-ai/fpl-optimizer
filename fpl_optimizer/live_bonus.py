@@ -104,28 +104,12 @@ def project_bonus(
 
 
 def _project_bonus_with_ties(sorted_players: list[dict]) -> list[int]:
-    """FPL bonus distribution with ties.
+    """FPL bonus distribution with ties (competition ranking on BPS).
 
-    Rules: top BPS gets 3, second 2, third 1. Ties:
-      - n players tied for 1st → all get 3
-      - 1 unique 1st, n tied for 2nd → all tied get 2
-      - 1 unique 1st, 1 unique 2nd, n tied for 3rd → all tied get 1
+    rank = 1 + number of players with strictly higher BPS; rank 1 → 3, 2 → 2, 3 → 1.
+      - two tied for 1st → 3, 3, then the next player is rank 3 → 1
+      - one 1st, two tied for 2nd → 3, 2, 2, nobody gets 1
+      - three tied for 1st → 3, 3, 3
     """
-    if not sorted_players:
-        return []
-    bonuses = [0] * len(sorted_players)
     bps_values = [p["bps"] for p in sorted_players]
-    # Distinct BPS values in descending order
-    distinct = []
-    for v in bps_values:
-        if not distinct or distinct[-1] != v:
-            distinct.append(v)
-    bonus_levels = [3, 2, 1]
-    for i, lvl in enumerate(bonus_levels):
-        if i >= len(distinct):
-            break
-        v = distinct[i]
-        for j, p_bps in enumerate(bps_values):
-            if p_bps == v:
-                bonuses[j] = lvl
-    return bonuses
+    return [{1: 3, 2: 2, 3: 1}.get(1 + sum(1 for o in bps_values if o > v), 0) for v in bps_values]
