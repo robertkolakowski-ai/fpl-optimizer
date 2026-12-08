@@ -34,6 +34,38 @@
   },
   "entries": [
     {
+      "date": "2026-12-08",
+      "category": "platform",
+      "title_no": "Nettleser-test i CI",
+      "title_en": "Browser test in CI",
+      "body_no": "Hver endring testes nå i en ekte nettleser mot testdata, så feil i grensesnittet stoppes før de når deg.",
+      "body_en": "Every change is now tested in a real browser against test data, so UI errors are caught before they reach you."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "feature",
+      "title_no": "Planvalg og «hvorfor» for xPts",
+      "title_en": "Plan options and xPts “why”",
+      "body_no": "Plan-siden viser nå alternativene (0, 1, 2 … bytter) side om side med netto gevinst, minus-poeng og bank. Hver spiller får en forklaring av xPts: spilletid, mål, assists, clean sheet, DEFCON, bonus og kamp for kamp.",
+      "body_en": "The plan page now shows the options (0, 1, 2 … transfers) side by side with net gain, hits and bank. Every player gets an xPts explanation: minutes, goals, assists, clean sheet, DEFCON, bonus and per fixture."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "polish",
+      "title_no": "Flerukesplan 4× raskere",
+      "title_en": "Multi-GW plan 4× faster",
+      "body_no": "Flerukesplanen regner ut trygg, balansert og aggressiv plan parallelt og bufrer svaret – fra ca. 14 til 3 sekunder.",
+      "body_en": "The multi-GW planner solves safe, balanced and aggressive plans in parallel and caches the result – from about 14 to 3 seconds."
+    },
+    {
+      "date": "2026-12-08",
+      "category": "fix",
+      "title_no": "Chip-råd uten etterpåklokskap",
+      "title_en": "Chip advice without hindsight",
+      "body_no": "Monte Carlo-simuleringen for chips planlegger nå bare med det du vet i dag, og måler så utfallet. Tidligere ble gevinsten overdrevet (forventet +122 → realistisk +51).",
+      "body_en": "The chip Monte Carlo now plans using only what is known today and then measures the outcome. Gains were previously overstated (+122 → a realistic +51)."
+    },
+    {
       "date": "2026-12-06",
       "category": "platform",
       "title_no": "Sikrere, raskere og mer pålitelig drift",

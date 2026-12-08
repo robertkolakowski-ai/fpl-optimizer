@@ -2859,6 +2859,36 @@
     .cl-timeline { padding-left: var(--sp-5); }
     .cl-entry::before { left: -25px; }
   }
+
+  /* ===== xPts-forklaring + bytte-alternativer (P1, des 2026) ===== */
+  .muted { color: var(--text-muted); } .small { font-size: var(--fs-label, 0.75rem); }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  .xpts-why { margin-top: var(--sp-2, 8px); font-size: 0.78rem; }
+  .xw-head { display:flex; justify-content:space-between; gap:8px; margin-bottom:4px; color: var(--text-default); }
+  .xw-head b { font-family: var(--font-mono); } .xw-h { color: var(--text-muted); }
+  .xw-bar { display:flex; height:10px; border-radius:999px; overflow:hidden; background: var(--bg-subtle); }
+  .xw-bar span { display:block; height:100%; }
+  .xw-legend { list-style:none; margin:6px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:4px 12px; color: var(--text-muted); }
+  .xw-legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; vertical-align:middle; }
+  .xw-legend b { font-family: var(--font-mono); color: var(--text-default); font-weight:600; }
+  .xw-fxs { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .xw-fx { font-family: var(--font-mono); font-size:0.72rem; padding:2px 6px; border-radius:999px; background: var(--bg-subtle); border:1px solid var(--border-subtle); }
+  .plan-options { display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3, 12px); }
+  .plan-option { border:1px solid var(--border-default); border-radius: var(--r-md, 10px); padding: var(--sp-3, 12px); background: var(--bg-canvas); }
+  .plan-option.recommended { border-color: var(--brand-primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand-primary) 18%, transparent); }
+  .plan-option header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .plan-option h4 { margin:0; font-size:0.95rem; }
+  .pill { display:inline-block; font-size:0.68rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; padding:2px 8px; border-radius:999px; background: var(--bg-subtle); color: var(--text-default); }
+  .pill.ok { background: color-mix(in oklab, var(--ok) 16%, transparent); color: var(--ok); }
+  .pill.warn { background: var(--warn-tint); color: var(--warn); }
+  .pill.danger { background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); }
+  .po-net { margin: 6px 0; } .po-net b { font-family: var(--font-mono); font-size:1.4rem; color: var(--text-strong); } .po-net span { color: var(--text-muted); font-size:0.75rem; }
+  .po-meta { display:grid; grid-template-columns: repeat(4, 1fr); gap:4px; margin:0 0 8px; }
+  .po-meta div { min-width:0; } .po-meta dt { font-size:0.62rem; text-transform:uppercase; color: var(--text-muted); letter-spacing:0.04em; }
+  .po-meta dd { margin:0; font-family: var(--font-mono); font-size:0.8rem; } .po-meta dd.neg { color: var(--danger); }
+  .po-moves { list-style:none; margin:0; padding:0; font-size:0.8rem; display:grid; gap:4px; }
+  .po-gain { font-family: var(--font-mono); color: var(--ok); font-size:0.72rem; margin-left:4px; }
+  .po-hold { margin:0; font-size:0.8rem; color: var(--text-muted); }
 </style>
 </head>
 <body>
@@ -3361,7 +3391,7 @@
           <div class="section">
             <div class="section-title blue">My Starting XI</div>
             <div class="table-wrap myteam-desktop-table">
-              <table class="table-freeze"><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">PPG</th><th class="right">xG</th><th class="right">xA</th><th class="right">Score</th></tr></thead>
+              <table class="table-freeze"><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">PPG</th><th class="right">xG</th><th class="right">xA</th><th class="right" title="Forventede poeng neste runde">xPts</th></tr></thead>
               <tbody id="user-starting-body"></tbody></table>
             </div>
             <div class="player-card-list myteam-mobile-cards" id="user-starting-cards"></div>
@@ -3369,15 +3399,16 @@
           <div class="section">
             <div class="section-title blue">My Bench</div>
             <div class="table-wrap myteam-desktop-table">
-              <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Score</th></tr></thead>
+              <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right" title="Forventede poeng neste runde">xPts</th></tr></thead>
               <tbody id="user-bench-body"></tbody></table>
             </div>
             <div class="player-card-list myteam-mobile-cards" id="user-bench-cards"></div>
           </div>
+          <div class="section hidden" id="user-plan-options" aria-live="polite"></div>
           <div class="section hidden" id="user-transfers-section">
             <div class="section-title blue">Suggested Transfers</div>
             <div class="table-wrap">
-              <table><thead><tr><th>#</th><th>Out</th><th>In</th><th class="right">Gain</th><th class="right" title="Expected points gain next GW">EP Gain</th><th class="right">Cost</th></tr></thead>
+              <table><thead><tr><th>#</th><th>Out</th><th>In</th><th class="right" title="xPts-gevinst over horisonten">xPts H</th><th class="right" title="xPts-gevinst neste runde">xPts</th><th class="right">Cost</th></tr></thead>
               <tbody id="user-transfers-body"></tbody></table>
             </div>
           </div>
@@ -3604,14 +3635,14 @@
             <div class="section">
               <div class="section-title">Starting XI</div>
               <div class="table-wrap">
-                <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">PPG</th><th class="right">xG</th><th class="right">xA</th><th class="right">Score</th></tr></thead>
+                <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">PPG</th><th class="right">xG</th><th class="right">xA</th><th class="right" title="Forventede poeng neste runde">xPts</th></tr></thead>
                 <tbody id="starting-body"></tbody></table>
               </div>
             </div>
             <div class="section">
               <div class="section-title">Bench</div>
               <div class="table-wrap">
-                <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Score</th></tr></thead>
+                <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right" title="Forventede poeng neste runde">xPts</th></tr></thead>
                 <tbody id="bench-body"></tbody></table>
               </div>
             </div>
@@ -3622,21 +3653,22 @@
             <div class="section">
               <div class="section-title blue">My Starting XI</div>
               <div class="table-wrap">
-                <table class="table-freeze"><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">PPG</th><th class="right">xG</th><th class="right">xA</th><th class="right">Score</th></tr></thead>
+                <table class="table-freeze"><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">PPG</th><th class="right">xG</th><th class="right">xA</th><th class="right" title="Forventede poeng neste runde">xPts</th></tr></thead>
                 <tbody id="opt-user-starting-body"></tbody></table>
               </div>
             </div>
             <div class="section">
               <div class="section-title blue">My Bench</div>
               <div class="table-wrap">
-                <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Score</th></tr></thead>
+                <table><thead><tr><th>Pos</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right" title="Forventede poeng neste runde">xPts</th></tr></thead>
                 <tbody id="opt-user-bench-body"></tbody></table>
               </div>
             </div>
+            <div class="section hidden" id="opt-user-plan-options" aria-live="polite"></div>
             <div class="section hidden" id="opt-user-transfers-section">
               <div class="section-title blue">Suggested Transfers</div>
               <div class="table-wrap">
-                <table><thead><tr><th>#</th><th>Out</th><th>In</th><th class="right">Gain</th><th class="right" title="Expected points gain next GW">EP Gain</th><th class="right">Cost</th></tr></thead>
+                <table><thead><tr><th>#</th><th>Out</th><th>In</th><th class="right" title="xPts-gevinst over horisonten">xPts H</th><th class="right" title="xPts-gevinst neste runde">xPts</th><th class="right">Cost</th></tr></thead>
                 <tbody id="opt-user-transfers-body"></tbody></table>
               </div>
             </div>
@@ -11297,9 +11329,85 @@ function fdrBadge(diff, opp, isHome) {
 function playerLink(p) {
   return `<span style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;" onclick="event.stopPropagation();openPlayerModal(${p.id})">${p.name}</span>`;
 }
+function fmtX(v, d = 1) { const n = Number(v); return Number.isFinite(n) ? n.toFixed(d) : '–'; }
+
 function playerRow(p, full) {
-  if (full) return `<tr><td class="pos">${p.position_name}</td><td>${playerLink(p)}</td><td>${teamName(p.team)}</td><td class="right cost">${p.cost.toFixed(1)}</td><td class="right">${p.form.toFixed(1)}</td><td class="right">${p.points_per_game.toFixed(1)}</td><td class="right">${p.xG.toFixed(1)}</td><td class="right">${p.xA.toFixed(1)}</td><td class="right score">${p.composite_score.toFixed(3)}</td></tr>`;
-  return `<tr><td class="pos">${p.position_name}</td><td>${playerLink(p)}</td><td>${teamName(p.team)}</td><td class="right cost">${p.cost.toFixed(1)}</td><td class="right score">${p.composite_score.toFixed(3)}</td></tr>`;
+  const xp = `<td class="right score" title="${currentLocale === 'no' ? 'Forventede poeng neste runde' : 'Expected points next GW'}">${fmtX(p.xpts)}</td>`;
+  if (full) return `<tr><td class="pos">${p.position_name}</td><td>${playerLink(p)}</td><td>${teamName(p.team)}</td><td class="right cost">${p.cost.toFixed(1)}</td><td class="right">${p.form.toFixed(1)}</td><td class="right">${p.points_per_game.toFixed(1)}</td><td class="right">${p.xG.toFixed(1)}</td><td class="right">${p.xA.toFixed(1)}</td>${xp}</tr>`;
+  return `<tr><td class="pos">${p.position_name}</td><td>${playerLink(p)}</td><td>${teamName(p.team)}</td><td class="right cost">${p.cost.toFixed(1)}</td>${xp}</tr>`;
+}
+
+// ---------------------------------------------------------------------------
+// xPts-forklaring («hvorfor»): stablet bar per komponent + kamper.
+// ---------------------------------------------------------------------------
+const XPTS_PARTS = [
+  ['appearance', 'Spilletid', 'Minutes', 'var(--text-subtle)'],
+  ['goals', 'Mål', 'Goals', 'var(--brand-primary)'],
+  ['assists', 'Assists', 'Assists', 'var(--info)'],
+  ['clean_sheet', 'Clean sheet', 'Clean sheet', 'var(--ok)'],
+  ['defcon', 'DEFCON', 'DEFCON', 'color-mix(in oklab, var(--ok) 55%, var(--info))'],
+  ['saves', 'Redninger', 'Saves', 'color-mix(in oklab, var(--info) 60%, transparent)'],
+  ['bonus', 'Bonus', 'Bonus', 'var(--warn)'],
+  ['conceded', 'Baklengsmål', 'Conceded', 'var(--danger)'],
+  ['cards', 'Kort', 'Cards', 'color-mix(in oklab, var(--danger) 60%, transparent)'],
+];
+function xptsWhy(p, opts = {}) {
+  const b = p && p.xpts_breakdown;
+  if (!b) return '';
+  const isNo = currentLocale === 'no';
+  const parts = XPTS_PARTS.map(([k, no, en, col]) => ({ k, label: isNo ? no : en, col, v: Number(b[k] || 0) }))
+    .filter(x => Math.abs(x.v) >= 0.05);
+  const modelSum = parts.reduce((a, x) => a + x.v, 0);
+  const adj = Number(p.xpts || 0) - modelSum;
+  if (Math.abs(adj) >= 0.05) parts.push({ k: 'adj', label: isNo ? 'FPL-justering' : 'FPL adjustment', col: 'var(--border-strong, #999)', v: adj });
+  const pos = parts.filter(x => x.v > 0), tot = pos.reduce((a, x) => a + x.v, 0) || 1;
+  const bar = pos.map(x => `<span style="width:${(100 * x.v / tot).toFixed(1)}%;background:${x.col}" title="${esc(x.label)} ${x.v > 0 ? '+' : ''}${x.v.toFixed(2)}"></span>`).join('');
+  const legend = parts.sort((a, c) => Math.abs(c.v) - Math.abs(a.v)).slice(0, opts.compact ? 4 : 10)
+    .map(x => `<li><i style="background:${x.col}"></i>${esc(x.label)} <b>${x.v > 0 ? '+' : ''}${x.v.toFixed(2)}</b></li>`).join('');
+  const fx = (p.xpts_fixtures || []).map(f => {
+    const opp = teamsMap[f.opponent] ? teamsMap[f.opponent].short_name : f.opponent;
+    return `<span class="xw-fx" title="${isNo ? 'Mål for/mot' : 'Goals for/against'} ${fmtX(f.lam_for, 2)}/${fmtX(f.lam_against, 2)} · CS ${Math.round((f.p_cs || 0) * 100)}%">${esc(String(opp))} ${f.home ? '(H)' : '(B)'} · ${fmtX(f.xpts)}</span>`;
+  }).join('');
+  return `<div class="xpts-why" aria-label="${isNo ? 'Forklaring av xPts' : 'xPts explanation'}">
+    <div class="xw-head"><span>${isNo ? 'Hvorfor' : 'Why'} <b>${fmtX(p.xpts)} xPts</b></span>${p.xpts_horizon != null ? `<span class="xw-h">${fmtX(p.xpts_horizon)} ${isNo ? 'over horisonten' : 'over horizon'}</span>` : ''}</div>
+    <div class="xw-bar" role="img" aria-label="${parts.map(x => `${x.label} ${x.v.toFixed(1)}`).join(', ')}">${bar}</div>
+    <ul class="xw-legend">${legend}</ul>
+    ${fx && !opts.compact ? `<div class="xw-fxs">${fx}</div>` : ''}
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Bytte-alternativer fra /api/optimize (user_team.plans / best_plan).
+// ---------------------------------------------------------------------------
+function renderPlanOptions(el, ut) {
+  if (!el) return;
+  if (!ut || !Array.isArray(ut.plans) || !ut.plans.length) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+  const isNo = currentLocale === 'no';
+  const best = ut.best_plan || ut.plans[0];
+  const sameAsBest = (pl) => best && pl.n_transfers === best.n_transfers && pl.net_gain === best.net_gain;
+  const ft = ut.free_transfers != null ? ut.free_transfers : '?';
+  const cards = ut.plans.map(pl => {
+    const rec = sameAsBest(pl);
+    const moves = (pl.moves || []).map(m => `<li><span class="out">${esc(m.out.name)}</span> <span aria-hidden="true">→</span><span class="sr-only">${isNo ? 'til' : 'to'}</span> <span class="in">${esc(m.in.name)}</span> <span class="po-gain">+${fmtX(m.xpts_gain_horizon)}</span></li>`).join('');
+    const title = pl.n_transfers === 0 ? (isNo ? 'Rull bytte' : 'Roll transfer') : `${pl.n_transfers} ${isNo ? (pl.n_transfers === 1 ? 'bytte' : 'bytter') : (pl.n_transfers === 1 ? 'transfer' : 'transfers')}`;
+    return `<article class="plan-option${rec ? ' recommended' : ''}">
+      <header><h4>${title}</h4>${rec ? `<span class="pill ok">${isNo ? 'Anbefalt' : 'Recommended'}</span>` : ''}</header>
+      <div class="po-net"><b>${pl.net_gain >= 0 ? '+' : ''}${fmtX(pl.net_gain)}</b> <span>${isNo ? 'netto xPts' : 'net xPts'}</span></div>
+      <dl class="po-meta">
+        <div><dt>${isNo ? 'Brutto' : 'Gross'}</dt><dd>+${fmtX(pl.gross_gain)}</dd></div>
+        <div><dt>Hit</dt><dd class="${pl.hit_cost ? 'neg' : ''}">${pl.hit_cost ? '−' + pl.hit_cost : '0'}</dd></div>
+        <div><dt>${isNo ? 'Rulleverdi' : 'Roll value'}</dt><dd>+${fmtX(pl.roll_value)}</dd></div>
+        <div><dt>Bank</dt><dd>${fmtX(pl.bank_after)}M</dd></div>
+      </dl>
+      ${moves ? `<ul class="po-moves">${moves}</ul>` : `<p class="po-hold">${isNo ? 'Behold laget og spar byttet til neste runde.' : 'Keep the team and bank the transfer.'}</p>`}
+    </article>`;
+  }).join('');
+  el.classList.remove('hidden');
+  el.innerHTML = `<div class="section-title">${isNo ? 'Bytte-alternativer' : 'Transfer options'} <span class="muted">· ${ft} ${isNo ? 'frie bytter' : 'free transfers'} · ${isNo ? 'bank' : 'bank'} ${fmtX(ut.bank)}M</span></div>
+    <p class="muted small">${isNo
+      ? 'Netto = forventet gevinst over horisonten − hits + verdien av å spare bytter. Anbefalt alternativ har høyest netto.'
+      : 'Net = expected gain over the horizon − hits + value of banking transfers. The recommended option has the highest net.'}</p>
+    <div class="plan-options">${cards}</div>`;
 }
 
 function playerThumb(p) {
@@ -11312,8 +11420,8 @@ function transferRow(t, i) {
   const epColor = epGain > 0 ? 'var(--brand-primary)' : epGain < 0 ? 'var(--danger)' : 'var(--text-muted)';
   const outId = t.player_out.id;
   const inId = t.player_in.id;
-  const rankBtn = `<button onclick="showTransferRankEv(${outId}, ${inId}, '${t.player_out.name.replace(/'/g, "\\'")}', '${t.player_in.name.replace(/'/g, "\\'")}', event)" style="background:none;border:1px solid var(--border-default);border-radius:4px;padding:2px 6px;font-size:0.7rem;cursor:pointer;color:var(--text-muted);display:inline-flex;align-items:center;" title="${currentLocale==='no'?'Rang-EV i ligaen':'League rank impact'}">${uiIcon('chart')}</button>`;
-  return `<tr><td>${i+1}</td><td class="out">${playerThumb(t.player_out)}${playerLink(t.player_out)} (${t.player_out.cost.toFixed(1)})</td><td class="in">${playerThumb(t.player_in)}${playerLink(t.player_in)} (${t.player_in.cost.toFixed(1)})</td><td class="right score">+${t.score_gain.toFixed(3)}</td><td class="right" style="color:${epColor}" title="Expected points gain next GW">${epGain > 0 ? '+' : ''}${epGain.toFixed(1)} EP</td><td class="right">${t.cost_change >= 0 ? '+' : ''}${t.cost_change.toFixed(1)}</td><td class="right">${rankBtn}</td></tr>`;
+  const rankBtn = `<button type="button" data-out-name="${esc(t.player_out.name)}" data-in-name="${esc(t.player_in.name)}" onclick="showTransferRankEv(${Number(outId)}, ${Number(inId)}, esc(this.dataset.outName), esc(this.dataset.inName), event)" style="background:none;border:1px solid var(--border-default);border-radius:4px;padding:2px 6px;font-size:0.7rem;cursor:pointer;color:var(--text-muted);display:inline-flex;align-items:center;" title="${currentLocale==='no'?'Rang-EV i ligaen':'League rank impact'}">${uiIcon('chart')}</button>`;
+  return `<tr><td>${i+1}</td><td class="out">${playerThumb(t.player_out)}${playerLink(t.player_out)} (${t.player_out.cost.toFixed(1)})</td><td class="in">${playerThumb(t.player_in)}${playerLink(t.player_in)} (${t.player_in.cost.toFixed(1)})</td><td class="right score" title="${currentLocale==='no'?'xPts-gevinst over horisonten':'xPts gain over horizon'}">${(t.ep_gain_horizon ?? 0) >= 0 ? '+' : ''}${fmtX(t.ep_gain_horizon)}</td><td class="right" style="color:${epColor}" title="${currentLocale==='no'?'xPts-gevinst neste runde':'xPts gain next GW'}">${epGain > 0 ? '+' : ''}${epGain.toFixed(1)}</td><td class="right">${t.cost_change >= 0 ? '+' : ''}${t.cost_change.toFixed(1)}</td><td class="right">${rankBtn}</td></tr>`;
 }
 
 async function showTransferRankEv(outId, inId, outName, inName, event) {
@@ -11368,7 +11476,8 @@ async function showTransferRankEv(outId, inId, outName, inName, event) {
 function renderSummary(el, sq) {
   el.innerHTML = `<div class="stat-card"><div class="label">Cost</div><div class="value">${sq.total_cost.toFixed(1)}M</div></div>
     <div class="stat-card"><div class="label">Remaining</div><div class="value">${sq.budget_remaining.toFixed(1)}M</div></div>
-    <div class="stat-card"><div class="label">Score</div><div class="value">${sq.total_score.toFixed(3)}</div></div>`;
+    <div class="stat-card"><div class="label">xPts XI</div><div class="value">${fmtX(sq.xpts_starting)}</div></div>
+    ${sq.xpts_horizon_starting != null ? `<div class="stat-card"><div class="label">${currentLocale === 'no' ? 'xPts horisont' : 'xPts horizon'}</div><div class="value">${fmtX(sq.xpts_horizon_starting)}</div></div>` : ''}`;
 }
 
 function renderPlayerCard(p) {
@@ -11381,13 +11490,14 @@ function renderPlayerCard(p) {
       <div class="pc-stats">
         <span>Form: ${p.form.toFixed(1)}</span>
         <span>PPG: ${p.points_per_game.toFixed(1)}</span>
-        <span>Score: ${p.composite_score.toFixed(3)}</span>
+        <span>xPts: ${fmtX(p.xpts)}</span>
       </div>
       <div class="pc-expand">
         xG: ${p.xG.toFixed(1)} | xA: ${p.xA.toFixed(1)} | ICT: ${p.ict_index.toFixed(1)} | Rotation: ${(p.rotation_risk * 100).toFixed(0)}%
+        ${xptsWhy(p, { compact: true })}
       </div>
     </div>
-    <div class="pc-score">${p.composite_score.toFixed(2)}</div>
+    <div class="pc-score" title="xPts">${fmtX(p.xpts)}</div>
   </div>`;
 }
 
@@ -11498,6 +11608,8 @@ async function runOptimizer() {
       renderSummary($('opt-user-summary'), data.user_team.squad);
       renderSquad($('opt-user-starting-body'), $('opt-user-bench-body'), data.user_team.squad);
       renderTransfers($('opt-user-transfers-section'), $('opt-user-transfers-body'), data.user_team.transfers);
+      renderPlanOptions($('opt-user-plan-options'), data.user_team);
+      renderPlanOptions($('user-plan-options'), data.user_team);
       // Also populate the dedicated My Team nav panel
       renderSummary($('user-summary'), data.user_team.squad);
       renderSquad($('user-starting-body'), $('user-bench-body'), data.user_team.squad);
@@ -11510,8 +11622,8 @@ async function runOptimizer() {
     tpc.innerHTML = '';
     for (const [posName, players] of Object.entries(data.top_by_position)) {
       tpc.innerHTML += `<div class="section"><div class="section-title">Top 10 ${posName}</div><div class="table-wrap"><table>
-        <thead><tr><th>#</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">xG</th><th class="right">xA</th><th class="right">Score</th></tr></thead>
-        <tbody>${players.map((p,i) => `<tr><td>${i+1}</td><td>${p.name}</td><td>${teamName(p.team)}</td><td class="right cost">${p.cost.toFixed(1)}</td><td class="right">${p.form.toFixed(1)}</td><td class="right">${p.xG.toFixed(1)}</td><td class="right">${p.xA.toFixed(1)}</td><td class="right score">${p.composite_score.toFixed(3)}</td></tr>`).join('')}</tbody>
+        <thead><tr><th>#</th><th>Player</th><th>Team</th><th class="right">Cost</th><th class="right">Form</th><th class="right">xG</th><th class="right">xA</th><th class="right">xPts</th><th class="right" title="Sum xPts over horisonten">xPts H</th></tr></thead>
+        <tbody>${players.map((p,i) => `<tr><td>${i+1}</td><td>${playerLink(p)}</td><td>${teamName(p.team)}</td><td class="right cost">${p.cost.toFixed(1)}</td><td class="right">${p.form.toFixed(1)}</td><td class="right">${p.xG.toFixed(1)}</td><td class="right">${p.xA.toFixed(1)}</td><td class="right score">${fmtX(p.xpts)}</td><td class="right">${fmtX(p.xpts_horizon)}</td></tr>`).join('')}</tbody>
         </table></div></div>`;
     }
 
@@ -12492,7 +12604,7 @@ async function openPlayerModal(playerId) {
         </div>
         <div style="background:var(--bg-canvas);border:1px solid var(--border-default);border-radius:8px;padding:0.6rem;text-align:center;">
           <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">${currentLocale==='no'?'Egen modell (5 GW)':'Own model (5 GW)'}</div>
-          <div style="font-size:1.4rem;font-weight:700;font-family:var(--font-mono);">${(p.expected_points || p.composite_score || 0).toFixed(1)}</div>
+          <div style="font-size:1.4rem;font-weight:700;font-family:var(--font-mono);">${fmtX(p.xpts_horizon != null ? p.xpts_horizon : p.xpts)}</div>
         </div>
       </div>` : '';
 
@@ -12500,7 +12612,7 @@ async function openPlayerModal(playerId) {
       <div class="pm-header" style="border-left:3px solid ${pmPrimary};padding-left:var(--sp-3);">
         <div class="pm-photo" style="border:2px solid ${pmPrimary};border-radius:var(--r-sm);background:${pmPrimary}11;">${kit || photoHtml}</div>
         <div style="flex:1;min-width:0;">
-          <div class="pm-name">${p.name}</div>
+          <div class="pm-name">${esc(p.name)}</div>
           <div class="pm-meta">${esc(data.team_name)} &middot; ${p.position_name} &middot; ${p.cost.toFixed(1)}M</div>
           ${(setPiecesHtml || rotBadge) ? `<div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.4rem;">${setPiecesHtml}${rotBadge}</div>` : ''}
         </div>
@@ -12537,12 +12649,13 @@ async function openPlayerModal(playerId) {
         <span class="out">-${p.transfers_out_event.toLocaleString()}</span>
       </div>
       <div class="pm-tabs" style="margin-top:1rem;">
-        <div class="pm-tab active" onclick="pmSwitchTab(this,'pm-tab-breakdown')">${currentLocale==='no'?'Score':'Breakdown'}</div>
+        <div class="pm-tab active" onclick="pmSwitchTab(this,'pm-tab-breakdown')">${currentLocale==='no'?'Hvorfor':'Why'}</div>
         <div class="pm-tab" onclick="pmSwitchTab(this,'pm-tab-form');loadPlayerFormChart(${playerId})">Form</div>
         <div class="pm-tab" onclick="pmSwitchTab(this,'pm-tab-advanced')">${currentLocale==='no'?'Avansert':'Advanced'}</div>
       </div>
       <div id="pm-tab-breakdown">
-        <div style="font-size:0.75rem;color:var(--text-muted);margin:0.4rem 0 0.3rem;font-weight:600;">${currentLocale==='no'?'Score-bidrag':'Score Breakdown'}</div>
+        ${xptsWhy(p)}
+        <div style="font-size:0.75rem;color:var(--text-muted);margin:0.8rem 0 0.3rem;font-weight:600;">${currentLocale==='no'?'Profil (indeks, ikke poeng)':'Profile (index, not points)'}</div>
         <div class="pm-breakdown">${breakdownRows}</div>
         <div style="margin-top:0.8rem;font-size:0.75rem;color:var(--text-muted);font-weight:600;">${currentLocale==='no'?'Hvorfor denne spilleren?':'Why this player?'}</div>
         <div id="pm-why-${playerId}" style="font-size:0.78rem;color:var(--text-default);margin-top:0.3rem;">
@@ -13275,11 +13388,15 @@ function renderMultiGwProfiles() {
     </div>`;
 
   $('multigw-body').innerHTML = planList.map(gw => {
-    const out = gw.transfer_out ? `<span class="out">${gw.transfer_out.name}</span> <span style="color:var(--text-muted)">(${gw.transfer_out.position_name})</span>` : `<span style="color:#555">— ${isNo?'Hold':'Hold'} —</span>`;
-    const inn = gw.transfer_in ? `<span class="in">${gw.transfer_in.name}</span> <span style="color:var(--text-muted)">(${gw.transfer_in.position_name})</span>` : '—';
+    const tf = (gw.transfers && gw.transfers.length) ? gw.transfers
+      : (gw.transfer_out ? [{ out: gw.transfer_out, in: gw.transfer_in }] : []);
+    const out = tf.length ? tf.map(m => `<div><span class="out">${esc(m.out.name)}</span> <span class="muted">(${m.out.position_name})</span></div>`).join('')
+      : `<span class="muted">— ${isNo ? 'Rull' : 'Roll'} —</span>`;
+    const inn = tf.length ? tf.map(m => `<div><span class="in">${esc(m.in ? m.in.name : '—')}</span> <span class="muted">(${m.in ? m.in.position_name : ''})</span></div>`).join('') : '—';
+    const cap = gw.captain ? `<div class="muted small">C: ${esc(gw.captain.name)}${gw.bank != null ? ` · ${isNo ? 'bank' : 'bank'} ${fmtX(gw.bank)}M` : ''}</div>` : '';
     const hitColor = gw.hit_cost > 0 ? 'color:var(--danger)' : '';
     return `<tr>
-      <td><strong>GW${gw.gameweek}</strong></td>
+      <td><strong>GW${gw.gameweek}</strong>${cap}</td>
       <td>${gw.free_transfers}</td>
       <td>${out}</td><td>${inn}</td>
       <td class="right score">${gw.expected_points_gain > 0 ? '+' : ''}${gw.expected_points_gain}</td>

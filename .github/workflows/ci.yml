@@ -34,8 +34,31 @@ jobs:
       - name: Template sanity (inline JS parses)
         run: python scripts/check_template.py
       - name: Tests (offline mock API)
-        run: pytest -q
+        run: pytest -q --ignore=tests/e2e
       - name: Boot check (gunicorn config + import)
         run: |
           python -c "import fpl_optimizer.web as w; assert w.app"
           gunicorn --check-config -c gunicorn.conf.py fpl_optimizer.web:app
+
+  e2e:
+    # Headless-browser smoke test of the SPA against mock data: catches runtime
+    # JS errors, broken routes and render regressions that node --check misses.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FPL_MOCK: "1"
+      E2E: "1"                 # missing browser = failure, not skip
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: |
+          pip install -r requirements-dev.txt -r requirements-e2e.txt
+          python -m playwright install --with-deps chromium
+      - name: Browser smoke (5 surfaces, mobile + desktop)
+        run: pytest -q tests/e2e
